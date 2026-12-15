@@ -1,0 +1,2177 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Cybertruck RC Digital Cluster</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&family=Orbitron:wght@500;700;900&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-dark: #04060b;
+      --neon-cyan: #00e5ff;
+      --neon-magenta: #ff1e7a;
+      --neon-red: #ff2a3c;
+      --neon-green: #00ff88;
+      --neon-amber: #ffaa00;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background:
+        radial-gradient(circle at 50% 40%, #101827 0%, #04060b 78%),
+        repeating-linear-gradient(45deg, rgba(255,255,255,0.012) 0px, rgba(255,255,255,0.012) 2px, transparent 2px, transparent 6px);
+      color: #f1f5f9;
+      font-family: 'Inter', system-ui, sans-serif;
+      overflow: hidden;
+      height: 100dvh;
+      width: 100vw;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .font-digital {
+      font-family: 'Orbitron', monospace;
+    }
+
+    .cluster-shell {
+      background: linear-gradient(180deg, rgba(13, 20, 32, 0.96) 0%, rgba(4, 6, 11, 0.99) 100%);
+      border: 1px solid rgba(0, 229, 255, 0.22);
+      box-shadow:
+        0 0 50px rgba(0, 0, 0, 0.95),
+        inset 0 0 38px rgba(0, 229, 255, 0.06);
+      border-radius: 22px;
+    }
+
+    .toast-pos {
+      top: 68px;
+    }
+    @media (min-width: 640px) {
+      .toast-pos {
+        top: 82px;
+      }
+    }
+
+    .top-drawer {
+      transform: translateY(-105%);
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+      background: rgba(8, 13, 24, 0.94);
+      backdrop-filter: blur(16px);
+      border-bottom: 1px solid rgba(0, 229, 255, 0.35);
+      box-shadow: 0 18px 45px rgba(0, 0, 0, 0.85);
+    }
+    .top-drawer.open {
+      transform: translateY(0);
+    }
+
+    .telltale {
+      opacity: 0.16;
+      transition: opacity 0.12s ease, filter 0.12s ease, transform 0.12s ease;
+    }
+    .telltale.active-green {
+      opacity: 1;
+      color: #00ff88;
+      filter: drop-shadow(0 0 8px rgba(0, 255, 136, 0.95));
+    }
+    .telltale.active-blue {
+      opacity: 1;
+      color: #38bdf8;
+      filter: drop-shadow(0 0 10px rgba(56, 189, 248, 0.95));
+    }
+    .telltale.active-red {
+      opacity: 1;
+      color: #ff2a3c;
+      filter: drop-shadow(0 0 10px rgba(255, 42, 60, 0.95));
+    }
+    .telltale.active-amber {
+      opacity: 1;
+      color: #ffaa00;
+      filter: drop-shadow(0 0 9px rgba(255, 170, 0, 0.95));
+    }
+
+    @keyframes hbPulse {
+      0%, 100% { transform: scale(1); filter: drop-shadow(0 0 8px #ff2a3c); }
+      50% { transform: scale(1.08); filter: drop-shadow(0 0 16px #ff2a3c); }
+    }
+    .hb-warning-pulse {
+      animation: hbPulse 0.35s ease-in-out infinite;
+    }
+
+    @keyframes startRingPulse {
+      0%, 100% { box-shadow: 0 0 22px rgba(0, 229, 255, 0.55), inset 0 0 18px rgba(0, 229, 255, 0.35); }
+      50% { box-shadow: 0 0 42px rgba(0, 229, 255, 0.95), inset 0 0 28px rgba(0, 229, 255, 0.6); }
+    }
+    .start-stop-btn {
+      background: radial-gradient(circle at 35% 30%, #334155 0%, #0f172a 55%, #020617 100%);
+      border: 4px solid #00e5ff;
+      animation: startRingPulse 2.2s ease-in-out infinite;
+      transition: transform 0.14s ease, filter 0.14s ease;
+    }
+    .start-stop-btn:active {
+      transform: scale(0.93);
+    }
+
+    .anim-car {
+      transition: transform 1.05s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.8s ease;
+    }
+    .anim-car.pre-boot {
+      transform: scale(0.32) translateY(36px);
+      opacity: 0;
+    }
+    .anim-gauge-left, .anim-gauge-right {
+      transition: transform 1.05s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.85s ease;
+    }
+    .anim-gauge-left.pre-boot {
+      transform: translateX(82%) scale(0.45);
+      opacity: 0;
+    }
+    .anim-gauge-right.pre-boot {
+      transform: translateX(-82%) scale(0.45);
+      opacity: 0;
+    }
+    .anim-fade {
+      transition: opacity 0.75s ease, transform 0.75s ease;
+    }
+    .anim-fade.pre-boot {
+      opacity: 0;
+      transform: translateY(-8px);
+    }
+
+    .tool-btn {
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      backdrop-filter: blur(8px);
+      transition: all 0.15s ease;
+    }
+    .tool-btn:active {
+      transform: scale(0.95);
+    }
+    .tool-btn.active-cyan {
+      border-color: #00e5ff;
+      color: #00e5ff;
+      background: rgba(0, 229, 255, 0.16);
+      box-shadow: 0 0 12px rgba(0, 229, 255, 0.3);
+    }
+    .tool-btn.active-green {
+      border-color: #00ff88;
+      color: #00ff88;
+      background: rgba(0, 255, 136, 0.16);
+      box-shadow: 0 0 12px rgba(0, 255, 136, 0.3);
+    }
+    .tool-btn.active-red {
+      border-color: #ff2a3c;
+      color: #ff2a3c;
+      background: rgba(255, 42, 60, 0.18);
+      box-shadow: 0 0 12px rgba(255, 42, 60, 0.35);
+    }
+
+    input[type="range"].steer-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      background: linear-gradient(90deg, rgba(0,229,255,0.22), rgba(255,30,122,0.32), rgba(0,229,255,0.22));
+      border: 1px solid rgba(0, 229, 255, 0.45);
+      border-radius: 999px;
+      height: 14px;
+      outline: none;
+      touch-action: none;
+    }
+    input[type="range"].steer-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: radial-gradient(circle, #00e5ff 0%, #0284c7 75%);
+      border: 2px solid #ffffff;
+      box-shadow: 0 0 10px rgba(0, 229, 255, 0.85);
+      cursor: pointer;
+    }
+
+    .vertical-pedal-wrap {
+      width: 44px;
+      height: 76px;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    input[type="range"].accel-vertical {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 72px;
+      height: 36px;
+      transform: rotate(-90deg);
+      background: linear-gradient(90deg, rgba(15,23,42,0.92), rgba(16,185,129,0.5), rgba(0,255,136,0.88));
+      border: 1px solid rgba(0, 255, 136, 0.55);
+      border-radius: 10px;
+      outline: none;
+      touch-action: none;
+    }
+    input[type="range"].accel-vertical::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 22px;
+      height: 32px;
+      border-radius: 8px;
+      background: linear-gradient(180deg, #ffffff, #00ff88);
+      border: 2px solid #064e3b;
+      box-shadow: 0 0 10px rgba(0, 255, 136, 0.9);
+      cursor: pointer;
+    }
+
+    #clusterMain.touch-active #clockCard {
+      padding: 4px 10px;
+      border-radius: 14px;
+    }
+    #clusterMain.touch-active #clockHour,
+    #clusterMain.touch-active #clockMin {
+      font-size: 1.05rem;
+      line-height: 0.92;
+      margin-top: 0;
+    }
+    #clusterMain.touch-active #clockDateShort {
+      font-size: 8px;
+      margin-top: 3px;
+      padding-top: 2px;
+    }
+    #clusterMain.touch-active #topHeaderRow {
+      padding-top: 2px;
+    }
+    #clusterMain.touch-active #gearBarWrap {
+      display: none;
+    }
+
+    @media (max-width: 640px) and (orientation: portrait) {
+      .portrait-hint {
+        display: flex !important;
+      }
+    }
+  </style>
+</head>
+<body class="p-1.5 sm:p-2 gap-1">
+
+  <!-- =========================================================================
+       POPUP OTA: NOVA ATUALIZAÇÃO DISPONÍVEL
+       ========================================================================= -->
+  <div id="updateModal" class="hidden fixed inset-0 z-[80] bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="bg-slate-950 border-2 border-cyan-400/80 rounded-3xl max-w-md w-full p-5 shadow-[0_0_45px_rgba(0,229,255,0.4)] text-center">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/50 text-cyan-300 font-digital text-[11px] font-bold tracking-widest mb-2">
+        <span class="w-2 h-2 rounded-full bg-cyan-400 animate-ping"></span>
+        NOVA COMPILAÇÃO DETECTADA
+      </div>
+      <h2 class="font-digital text-xl font-black text-white tracking-wider">
+        ATUALIZAÇÃO <span id="updVersionTag" class="text-cyan-300">v1.0.1</span>
+      </h2>
+      <p id="updNotes" class="text-xs sm:text-sm text-slate-300 mt-2 mb-4 bg-slate-900/90 border border-slate-800 rounded-xl p-3">
+        Melhorias e novos ajustes disponíveis.
+      </p>
+
+      <div id="updProgressWrap" class="hidden mb-4">
+        <div class="w-full h-3 bg-slate-900 border border-cyan-500/40 rounded-full overflow-hidden">
+          <div id="updProgressBar" class="h-full bg-gradient-to-r from-cyan-400 to-emerald-400 transition-all duration-150" style="width: 0%;"></div>
+        </div>
+        <div id="updStatusText" class="font-digital text-[11px] text-cyan-300 mt-1.5">Preparando download...</div>
+      </div>
+
+      <div id="updActions" class="flex items-center justify-center gap-3">
+        <button onclick="dismissUpdateModal()" class="tool-btn px-4 py-2.5 rounded-xl text-xs font-bold text-slate-300">
+          Depois
+        </button>
+        <button onclick="confirmAppUpdate()" class="font-digital px-5 py-2.5 rounded-xl bg-cyan-500/25 hover:bg-cyan-500/35 border-2 border-cyan-400 text-cyan-100 text-xs font-black tracking-wider shadow-[0_0_20px_rgba(0,229,255,0.35)]">
+          ATUALIZAR AGORA
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       STAGE 1: TELA PRETA DE CONEXÃO BLUETOOTH (ESTADO INICIAL)
+       ========================================================================= -->
+  <div id="stage1Screen" class="fixed inset-0 z-[55] bg-black flex flex-col items-center justify-center p-4 text-center transition-opacity duration-500">
+    <svg viewBox="0 0 360 110" class="w-56 sm:w-72 mb-3 opacity-90 drop-shadow-[0_0_18px_rgba(0,229,255,0.45)]">
+      <polygon points="180,10 60,52 300,52" fill="none" stroke="#00e5ff" stroke-width="2.2" stroke-linejoin="round"/>
+      <polygon points="60,52 300,52 325,76 35,76" fill="none" stroke="#94a3b8" stroke-width="1.8" stroke-linejoin="round"/>
+      <line x1="48" y1="72" x2="312" y2="72" stroke="#00e5ff" stroke-width="3.5" stroke-linecap="round"/>
+      <circle cx="95" cy="86" r="14" fill="none" stroke="#475569" stroke-width="2.5"/>
+      <circle cx="265" cy="86" r="14" fill="none" stroke="#475569" stroke-width="2.5"/>
+    </svg>
+
+    <h1 class="font-digital text-2xl sm:text-3xl font-black tracking-[0.22em] text-white mb-1 drop-shadow-[0_0_14px_rgba(0,229,255,0.35)]">
+      CYBERTRUCK RC
+    </h1>
+    <p class="text-xs text-slate-400 mb-5 tracking-wide">
+      Painel Digital EV • Conecte ao ESP32-C3 para iniciar
+    </p>
+
+    <button id="btnStage1Ble" onclick="connectBleFromStage1()" class="font-digital px-7 py-3.5 rounded-2xl bg-cyan-500/20 hover:bg-cyan-500/30 border-2 border-cyan-400 text-cyan-200 font-bold text-sm tracking-wider shadow-[0_0_30px_rgba(0,229,255,0.4)] active:scale-95 transition-all">
+      CONECTAR BLUETOOTH (BLE)
+    </button>
+
+    <button onclick="enterSimulationStage2()" class="mt-4 text-xs text-slate-400 hover:text-cyan-300 underline underline-offset-4 transition-colors">
+      Modo Simulação
+    </button>
+
+    <div id="stage1GpBadge" class="hidden mt-4 items-center gap-2 px-3 py-1 rounded-full bg-slate-900/90 border border-cyan-500/40 text-cyan-300 text-xs font-semibold">
+      <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+      <span id="stage1GpText">Controle PS4/PS5 detectado</span>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       STAGE 2: TELA DE IGNIÇÃO PUSH-BUTTON (START / STOP)
+       ========================================================================= -->
+  <div id="stage2Screen" class="hidden fixed inset-0 z-[54] bg-gradient-to-b from-[#04070e] via-black to-[#04070e] flex flex-col items-center justify-center p-4 text-center transition-opacity duration-500">
+    <div id="stage2Badge" class="mb-4 flex items-center gap-2 px-4 py-1 rounded-full bg-slate-900/90 border border-emerald-500/50 text-emerald-300 font-digital text-xs font-bold tracking-widest">
+      <span class="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#00ff88]"></span>
+      <span id="stage2BadgeText">BLE CONECTADO • PRONTO</span>
+    </div>
+
+    <button id="btnStartStop" onclick="startIgnitionSequence()" aria-label="Ligar ignição"
+            class="start-stop-btn w-36 h-36 sm:w-40 sm:h-40 rounded-full flex flex-col items-center justify-center relative cursor-pointer">
+      <span class="w-8 h-1.5 rounded-full bg-cyan-400 shadow-[0_0_10px_#00e5ff] mb-2.5"></span>
+      <span class="font-digital text-xl font-black tracking-widest text-white leading-tight">START</span>
+      <span class="w-16 h-[1px] bg-slate-600 my-1"></span>
+      <span class="font-digital text-xs font-bold tracking-[0.2em] text-cyan-300">STOP</span>
+      <span class="text-[9px] text-slate-400 font-bold tracking-widest mt-1">EV ENGINE</span>
+    </button>
+
+    <p class="mt-5 text-xs text-slate-300 max-w-sm">
+      Toque no botão ou pressione <b class="text-cyan-300 font-digital">OPTIONS</b> no controle PS4/PS5
+    </p>
+    <p class="mt-0.5 text-[11px] text-slate-500">
+      (No teclado, pressione Enter)
+    </p>
+
+    <button onclick="backToStage1()" class="mt-4 text-xs text-slate-500 hover:text-slate-300 underline underline-offset-4">
+      Voltar para tela de conexão
+    </button>
+  </div>
+
+  <!-- Toast de notificações -->
+  <div id="toast" class="toast-pos fixed left-1/2 -translate-x-1/2 z-[60] px-4 py-2 rounded-xl bg-slate-950/95 border border-cyan-400/60 text-cyan-100 text-xs sm:text-sm font-bold shadow-2xl opacity-0 pointer-events-none transition-opacity duration-200 whitespace-nowrap"></div>
+
+  <!-- Backdrop da Gaveta Superior -->
+  <div id="drawerBackdrop" onclick="closeDrawer()" class="hidden fixed inset-0 z-40 bg-black/60 backdrop-blur-[2px] transition-opacity"></div>
+
+  <!-- GAVETA SUPERIOR DESLIZANTE (PULL-DOWN) -->
+  <aside id="topDrawer" class="top-drawer fixed top-0 inset-x-0 z-50 px-3 sm:px-5 pt-3 pb-3 rounded-b-3xl">
+    <div class="max-w-5xl mx-auto flex flex-col gap-2.5">
+      <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="flex flex-wrap items-center gap-2">
+          <div id="bleBadge" class="flex items-center gap-1.5 bg-slate-900/90 border border-cyan-500/40 px-2.5 py-1 rounded-xl">
+            <span id="bleDot" class="w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></span>
+            <span id="bleStatusText" class="font-digital font-bold text-cyan-300 tracking-wide">SIMULAÇÃO</span>
+          </div>
+
+          <div id="gpBadge" class="flex items-center gap-1.5 bg-slate-900/90 border border-slate-700/70 px-2.5 py-1 rounded-xl text-slate-300">
+            <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M21 6H3c-1.1 0-2 .9-2 2v8c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm-10 7H8v3H6v-3H3v-2h3V8h2v3h3v2zm4.5 2c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm4-3c-.83 0-1.5-.67-1.5-1.5S18.67 9 19.5 9s1.5.67 1.5 1.5-.67 1.5-1.5 1.5z"/></svg>
+            <span id="gpText" class="font-semibold">Sem Controle PS4/PS5</span>
+          </div>
+
+          <div class="flex items-center bg-slate-900/90 border border-slate-700/80 rounded-xl p-0.5 text-[11px]">
+            <button id="btnModeSim" onclick="setSourceMode('sim')" class="px-2.5 py-1 rounded-lg font-bold bg-cyan-500/25 text-cyan-300">Simulação</button>
+            <button id="btnModeReal" onclick="setSourceMode('real')" class="px-2.5 py-1 rounded-lg font-bold text-slate-400">Real (BLE)</button>
+          </div>
+        </div>
+
+        <button onclick="closeDrawer()" class="tool-btn px-3 py-1.5 rounded-xl font-bold text-slate-200 text-xs">
+          Fechar ▲
+        </button>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2 text-xs">
+        <button id="btnBle" onclick="handleConnectBleClick()" class="tool-btn px-3.5 py-1.5 rounded-xl font-bold text-cyan-300 border-cyan-400/50">
+          Conectar BLE
+        </button>
+        <button id="btnTouchToggle" onclick="toggleOnScreenControls()" class="tool-btn px-3.5 py-1.5 rounded-xl font-semibold text-slate-200">
+          Controles na Tela
+        </button>
+        <button id="btnMapModal" onclick="openMapModalFromDrawer()" class="tool-btn px-3.5 py-1.5 rounded-xl font-semibold text-slate-200">
+          Mapa PS4/PS5
+        </button>
+        <button id="btnSoundToggle" onclick="toggleBlinkerSound()" class="tool-btn px-3.5 py-1.5 rounded-xl font-semibold text-slate-300">
+          Som (Seta/Ignição)
+        </button>
+        <button onclick="manualCheckUpdate()" class="tool-btn px-3.5 py-1.5 rounded-xl font-semibold text-emerald-300 border-emerald-500/40">
+          Buscar Atualização
+        </button>
+        <button id="btnFullscreen" onclick="toggleFullscreen()" class="tool-btn px-3.5 py-1.5 rounded-xl font-semibold text-slate-200">
+          Tela Cheia
+        </button>
+        <button id="btnShutdown" onclick="shutdownIgnition()" class="tool-btn px-3.5 py-1.5 rounded-xl font-bold text-red-300 border-red-500/50">
+          Desligar (START/STOP)
+        </button>
+      </div>
+
+      <div class="flex justify-center pt-0.5">
+        <div class="w-14 h-1 rounded-full bg-cyan-400/40"></div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Aviso de orientação -->
+  <div class="portrait-hint hidden items-center justify-center bg-amber-500/15 border border-amber-400/40 text-amber-200 text-[11px] py-1 px-3 rounded-xl">
+    Gire o celular para a horizontal (paisagem) para a experiência completa do painel.
+  </div>
+
+  <!-- =========================================================================
+       SHELL PRINCIPAL DO CLUSTER
+       ========================================================================= -->
+  <main id="clusterMain" class="cluster-shell flex-1 min-h-0 w-full flex flex-col justify-between px-2.5 sm:px-4 pb-2 pt-1.5 relative overflow-hidden gap-1">
+
+    <button id="pullHandle" onclick="openDrawer()" aria-label="Abrir menu superior"
+            class="absolute top-1 left-1/2 -translate-x-1/2 z-30 px-6 py-1 group cursor-pointer focus:outline-none">
+      <div class="w-16 h-1 rounded-full bg-slate-400/35 group-hover:bg-cyan-400/80 transition-colors shadow-[0_0_8px_rgba(0,229,255,0.25)]"></div>
+    </button>
+
+    <!-- LINHA 1 DO CLUSTER: RELÓGIO VERTICAL | LUZES-ESPIA | CLIMA REAL -->
+    <section id="topHeaderRow" class="shrink-0 grid grid-cols-12 items-start gap-2 pt-2">
+      <div id="clockWrap" class="col-span-4 anim-fade pre-boot flex justify-start pl-1 z-10">
+        <div id="clockCard" class="inline-flex flex-col items-center bg-slate-950/70 border border-cyan-500/20 rounded-2xl px-3.5 py-1.5 shadow-lg">
+          <div id="clockHour" class="font-digital text-2xl sm:text-3xl font-black leading-[0.88] tracking-widest text-white drop-shadow-[0_0_8px_rgba(255,255,255,0.25)]">11</div>
+          <div id="clockMin" class="font-digital text-2xl sm:text-3xl font-black leading-[0.95] mt-0.5 tracking-widest text-cyan-300 drop-shadow-[0_0_12px_rgba(0,229,255,0.6)]">44</div>
+          <div id="clockDateShort" class="mt-1.5 pt-1 border-t border-slate-700/70 w-full text-center font-digital text-[10px] sm:text-[11px] font-bold tracking-wider text-slate-200 whitespace-nowrap">
+            TER 15 DEZ
+          </div>
+        </div>
+      </div>
+
+      <div class="col-span-4 flex flex-col items-center gap-1 pt-1.5">
+        <div id="telltaleBar" class="anim-fade pre-boot w-full flex items-center justify-around bg-slate-950/80 border border-slate-800/90 rounded-xl py-1.5 px-2">
+          <div id="ttLeft" class="telltale" title="Seta Esquerda">
+            <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M14 7l-5 5 5 5V7zM19 10h-6v4h6v-4z"/></svg>
+          </div>
+          <div id="ttLowBeam" class="telltale" title="Farol Baixo">
+            <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path d="M13 6a6 6 0 0 1 0 12H10V6h3z" fill="currentColor"/>
+              <path d="M7 8l-4 2M7 12l-4 2M7 16l-4 2" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <div id="ttHighBeam" class="telltale" title="Farol Alto">
+            <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path d="M13 6a6 6 0 0 1 0 12H10V6h3z" fill="currentColor"/>
+              <path d="M7 8H2M7 12H2M7 16H2" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <div id="ttHandbrake" class="telltale font-digital font-black text-xs sm:text-sm leading-none" title="Freio de Mão">
+            (!)
+          </div>
+          <div id="ttHazard" class="telltale" title="Pisca-Alerta">
+            <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path d="M12 4L3 20h18L12 4z"/><path d="M12 9L7 18h10L12 9z"/>
+            </svg>
+          </div>
+          <div id="ttRight" class="telltale" title="Seta Direita">
+            <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M10 17l5-5-5-5v10zM5 14h6v-4H5v4z"/></svg>
+          </div>
+        </div>
+      </div>
+
+      <div id="weatherWrap" class="col-span-4 anim-fade pre-boot flex justify-end pr-1 z-10 self-center">
+        <button onclick="openWeatherModal()" title="Clique para ver previsão detalhada"
+                class="bg-slate-950/70 hover:bg-slate-900/90 border border-cyan-500/25 hover:border-cyan-400/60 rounded-2xl px-2.5 py-1.5 text-left transition-all shadow-lg max-w-full">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5">
+              <span id="wIcon" class="text-lg sm:text-xl leading-none">⛅</span>
+              <div>
+                <div class="flex items-baseline gap-1">
+                  <span id="wTemp" class="font-digital text-sm sm:text-base font-black text-white">--°C</span>
+                  <span id="wMinMax" class="text-[9px] sm:text-[10px] text-slate-400 font-semibold">--°/--°</span>
+                </div>
+                <div id="wCond" class="text-[9px] sm:text-[10px] text-cyan-300 font-semibold truncate max-w-[90px]">Carregando...</div>
+              </div>
+            </div>
+            <div id="wMiniForecast" class="hidden sm:flex items-center gap-1.5 pl-2 border-l border-slate-800 text-[9px]">
+              <div class="text-center text-slate-400">--</div>
+            </div>
+          </div>
+        </button>
+      </div>
+    </section>
+
+    <!-- LINHA 2 DO CLUSTER: RPM (ESQ) | CYBERTRUCK + DIREÇÃO + CÂMBIO (CENTRO) | VELOCÍMETRO (DIR) -->
+    <section class="flex-1 min-h-0 grid grid-cols-12 items-center gap-1 sm:gap-2">
+
+      <div id="rpmGaugeWrap" class="col-span-4 h-full min-h-0 anim-gauge-left pre-boot flex items-center justify-center relative">
+        <svg id="rpmGauge" viewBox="0 0 300 300" class="h-full w-auto max-w-full aspect-square overflow-visible">
+          <defs>
+            <radialGradient id="hubGlowL" cx="50%" cy="50%" r="50%">
+              <stop offset="32%" stop-color="#ff1e7a" stop-opacity="0.45"/>
+              <stop offset="68%" stop-color="#00e5ff" stop-opacity="0.18"/>
+              <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+            </radialGradient>
+            <filter id="neonGlow" x="-25%" y="-25%" width="150%" height="150%">
+              <feGaussianBlur stdDeviation="3" result="blur"/>
+              <feMerge>
+                <feMergeNode in="blur"/>
+                <feMergeNode in="SourceGraphic"/>
+              </feMerge>
+            </filter>
+          </defs>
+
+          <circle cx="150" cy="150" r="134" fill="url(#hubGlowL)"/>
+          <circle cx="150" cy="150" r="138" fill="#050810" fill-opacity="0.78" stroke="#1e293b" stroke-width="2"/>
+          <circle cx="150" cy="150" r="135" fill="none" stroke="#e2e8f0" stroke-width="2" opacity="0.5"/>
+          <circle cx="150" cy="150" r="133" fill="none" stroke="#00e5ff" stroke-width="3.5" filter="url(#neonGlow)" opacity="0.88"/>
+          <path id="rpmArc" fill="none" stroke="#ff1e7a" stroke-width="7" stroke-linecap="round" opacity="0.8"/>
+          <g id="rpmTicks"></g>
+          <text x="150" y="256" text-anchor="middle" fill="#94a3b8" font-size="10" font-weight="800" letter-spacing="1">x1000 RPM</text>
+
+          <g id="rpmNeedle" transform="rotate(-135 150 150)">
+            <polygon points="146.5,150 153.5,150 151.2,21 148.8,21" fill="#ff2a3c" filter="url(#neonGlow)"/>
+          </g>
+
+          <circle cx="150" cy="150" r="70" fill="#05070c" stroke="#00e5ff" stroke-opacity="0.55" stroke-width="2.2"/>
+          <circle cx="150" cy="150" r="61" fill="none" stroke="#1e293b" stroke-width="6.5"/>
+          <circle id="batRing" cx="150" cy="150" r="61" fill="none" stroke="#00ff88" stroke-width="6.5" stroke-linecap="round"
+                  stroke-dasharray="383.27" stroke-dashoffset="76" transform="rotate(-90 150 150)" filter="url(#neonGlow)"/>
+
+          <text id="rpmDigital" x="150" y="135" text-anchor="middle" fill="#ffffff" class="font-digital" font-size="22" font-weight="900">0.0</text>
+          <text x="150" y="148" text-anchor="middle" fill="#94a3b8" font-size="8.5" font-weight="800" letter-spacing="1">RPM x1000</text>
+          <g transform="translate(0, 3)">
+            <path d="M126 156 L120 165 H125 L123 172 L130 162 H125 Z" fill="#00ff88"/>
+            <text id="batPctText" x="154" y="168" text-anchor="middle" fill="#00ff88" class="font-digital" font-size="14" font-weight="800">80%</text>
+          </g>
+          <text id="rpmVbatText" x="150" y="191" text-anchor="middle" fill="#00e5ff" class="font-digital" font-size="10.5" font-weight="800" letter-spacing="1">7.4V</text>
+        </svg>
+      </div>
+
+      <div class="col-span-4 h-full min-h-0 flex flex-col justify-between items-center py-0.5 px-1">
+        <div id="hbAlertBanner" class="hidden w-full text-center bg-red-600/25 border border-red-500 text-red-200 text-[9px] sm:text-[11px] font-digital font-black py-0.5 px-2 rounded-lg hb-warning-pulse tracking-wider">
+          SOLTE O FREIO DE MÃO
+        </div>
+
+        <div id="cybertruckWrap" class="anim-car pre-boot flex-1 w-full flex items-center justify-center relative min-h-0">
+          <svg id="cybertruckSvg" viewBox="0 0 360 185" class="w-full h-full max-h-[175px] overflow-visible">
+            <defs>
+              <linearGradient id="cyberSteel" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#e2e8f0"/>
+                <stop offset="48%" stop-color="#64748b"/>
+                <stop offset="100%" stop-color="#1e293b"/>
+              </linearGradient>
+              <linearGradient id="cyberGlass" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.45"/>
+                <stop offset="100%" stop-color="#020617" stop-opacity="0.96"/>
+              </linearGradient>
+              <radialGradient id="highBeamCone" cx="50%" cy="100%" r="100%">
+                <stop offset="0%" stop-color="#e0f2fe" stop-opacity="0.85"/>
+                <stop offset="48%" stop-color="#38bdf8" stop-opacity="0.34"/>
+                <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+              </radialGradient>
+              <filter id="lightGlow" x="-40%" y="-40%" width="180%" height="180%">
+                <feGaussianBlur stdDeviation="4.5" result="b"/>
+                <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+              </filter>
+            </defs>
+
+            <g id="svgHighBeamBeams" opacity="0" style="transition: opacity 0.16s ease;">
+              <polygon points="94,94 14,4 166,4 154,94" fill="url(#highBeamCone)"/>
+              <polygon points="206,94 194,4 346,4 266,94" fill="url(#highBeamCone)"/>
+            </g>
+
+            <ellipse cx="180" cy="160" rx="128" ry="11" fill="#000000" opacity="0.75"/>
+
+            <rect x="66" y="126" width="34" height="32" rx="6" fill="#0f172a" stroke="#334155" stroke-width="2"/>
+            <rect x="260" y="126" width="34" height="32" rx="6" fill="#0f172a" stroke="#334155" stroke-width="2"/>
+
+            <polygon points="180,20 94,70 266,70" fill="url(#cyberSteel)" stroke="#94a3b8" stroke-width="1.5"/>
+            <polygon points="180,28 108,70 252,70" fill="url(#cyberGlass)" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="1"/>
+            <polygon points="94,70 266,70 286,96 74,96" fill="url(#cyberSteel)" stroke="#94a3b8" stroke-width="1.5"/>
+            <polygon points="74,96 286,96 278,138 82,138" fill="#1e293b" stroke="#64748b" stroke-width="1.5"/>
+            <polygon points="96,126 264,126 256,142 104,142" fill="#0f172a" stroke="#475569" stroke-width="1"/>
+
+            <rect id="svgFrontBar" x="78" y="91.5" width="204" height="7" rx="3.5" fill="#475569" style="transition: all 0.14s ease;"/>
+            <rect id="svgTurnLeft" x="78" y="102" width="28" height="6" rx="2" fill="#334155"/>
+            <rect id="svgTurnRight" x="254" y="102" width="28" height="6" rx="2" fill="#334155"/>
+            <rect id="svgRearBar" x="112" y="148" width="136" height="6" rx="3" fill="#334155" opacity="0.4" style="transition: all 0.12s ease;"/>
+          </svg>
+        </div>
+
+        <div id="steerBarWrap" class="anim-fade pre-boot w-full px-1 mb-1">
+          <div class="flex justify-between text-[9px] font-digital text-slate-400 mb-0.5">
+            <span>ESQ</span>
+            <span id="steerBarLabel" class="text-cyan-300 font-bold">DIREÇÃO 0%</span>
+            <span>DIR</span>
+          </div>
+          <div class="w-full h-1.5 bg-slate-900 border border-slate-700/80 rounded-full relative overflow-hidden">
+            <div class="absolute left-1/2 top-0 bottom-0 w-0.5 bg-slate-500/70 -translate-x-1/2"></div>
+            <div id="steerBarFill" class="absolute top-0 bottom-0 bg-cyan-400 shadow-[0_0_8px_#00e5ff] rounded-full" style="left: 50%; width: 0%;"></div>
+          </div>
+        </div>
+
+        <div id="gearBarWrap" class="anim-fade pre-boot w-full flex items-center justify-between bg-slate-950/90 border border-slate-800 rounded-xl px-2.5 py-1">
+          <div class="flex items-center gap-2 font-digital text-xs sm:text-sm font-black">
+            <span id="gearP" class="text-red-500 text-base">P</span>
+            <span id="gearR" class="text-slate-600">R</span>
+            <span id="gearN" class="text-slate-600">N</span>
+            <span id="gearD" class="text-slate-600">D</span>
+          </div>
+          <div id="driveModePill" class="px-2 py-0.5 rounded-lg text-[10px] font-extrabold tracking-wider border bg-cyan-500/20 border-cyan-400/60 text-cyan-300">
+            NORMAL 75%
+          </div>
+        </div>
+      </div>
+
+      <div id="speedGaugeWrap" class="col-span-4 h-full min-h-0 anim-gauge-right pre-boot flex items-center justify-center relative">
+        <svg id="speedGauge" viewBox="0 0 300 300" class="h-full w-auto max-w-full aspect-square overflow-visible">
+          <defs>
+            <radialGradient id="hubGlowR" cx="50%" cy="50%" r="50%">
+              <stop offset="32%" stop-color="#ff1e7a" stop-opacity="0.45"/>
+              <stop offset="68%" stop-color="#00e5ff" stop-opacity="0.18"/>
+              <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+            </radialGradient>
+          </defs>
+
+          <circle cx="150" cy="150" r="134" fill="url(#hubGlowR)"/>
+          <circle cx="150" cy="150" r="138" fill="#050810" fill-opacity="0.78" stroke="#1e293b" stroke-width="2"/>
+          <circle cx="150" cy="150" r="135" fill="none" stroke="#e2e8f0" stroke-width="2" opacity="0.5"/>
+          <circle cx="150" cy="150" r="133" fill="none" stroke="#00e5ff" stroke-width="3.5" filter="url(#neonGlow)" opacity="0.88"/>
+          <path id="speedArc" fill="none" stroke="#00e5ff" stroke-width="7" stroke-linecap="round" opacity="0.8"/>
+          <g id="speedTicks"></g>
+          <text x="150" y="256" text-anchor="middle" fill="#94a3b8" font-size="10" font-weight="800" letter-spacing="1">KM/H</text>
+
+          <g id="speedNeedle" transform="rotate(-135 150 150)">
+            <polygon points="146.5,150 153.5,150 151.2,21 148.8,21" fill="#ff2a3c" filter="url(#neonGlow)"/>
+          </g>
+
+          <circle cx="150" cy="150" r="70" fill="#05070c" stroke="#00e5ff" stroke-opacity="0.55" stroke-width="2.2"/>
+          <circle cx="150" cy="150" r="61" fill="none" stroke="#1e293b" stroke-width="6.5"/>
+          <circle id="pwmRing" cx="150" cy="150" r="61" fill="none" stroke="#00e5ff" stroke-width="6.5" stroke-linecap="round"
+                  stroke-dasharray="383.27" stroke-dashoffset="383.27" transform="rotate(-90 150 150)" filter="url(#neonGlow)"/>
+
+          <text id="speedDigital" x="150" y="138" text-anchor="middle" fill="#ffffff" class="font-digital" font-size="32" font-weight="900">0</text>
+          <text x="150" y="152" text-anchor="middle" fill="#00e5ff" font-size="9.5" font-weight="800" letter-spacing="1.5">KM/H</text>
+          <text id="speedGearModeText" x="150" y="168" text-anchor="middle" fill="#00ff88" class="font-digital" font-size="11" font-weight="800">P • NORMAL</text>
+
+          <rect x="116" y="177" width="68" height="5" rx="2.5" fill="#1e293b"/>
+          <rect id="pwmBarSvg" x="116" y="177" width="0" height="5" rx="2.5" fill="#00e5ff"/>
+          <text id="pwmText" x="150" y="194" text-anchor="middle" fill="#94a3b8" class="font-digital" font-size="9" font-weight="700">PWM 0%</text>
+        </svg>
+      </div>
+    </section>
+
+    <!-- FAIXA INFERIOR ENCAIXADA: CONTROLES NA TELA -->
+    <section id="onScreenControls" class="hidden shrink-0 w-full flex items-center justify-between gap-2 pt-1 border-t border-cyan-500/20">
+      <div class="bg-slate-950/90 border border-cyan-500/40 rounded-xl px-2.5 py-1.5 flex items-center gap-2.5 flex-1 max-w-[48%]">
+        <div class="grid grid-cols-2 gap-1 text-[10px] font-bold shrink-0">
+          <button id="tcLeftBtn" onclick="toggleTurn('left')" class="tool-btn w-9 h-7 rounded-lg text-emerald-300 text-xs">◀</button>
+          <button id="tcRightBtn" onclick="toggleTurn('right')" class="tool-btn w-9 h-7 rounded-lg text-emerald-300 text-xs">▶</button>
+          <button id="tcHazardBtn" onclick="toggleHazard()" class="tool-btn w-9 h-7 rounded-lg text-amber-300 text-xs">⚠</button>
+          <button id="tcHeadlightBtn" onclick="cycleHeadlights()" class="tool-btn w-9 h-7 rounded-lg text-sky-300 text-[9px] leading-none">
+            <span id="tcHeadlightLbl">OFF</span>
+          </button>
+        </div>
+        <div class="flex flex-col gap-1.5 flex-1 min-w-0">
+          <div class="flex items-center justify-between text-[9px] font-digital text-slate-300">
+            <span>DIREÇÃO</span>
+            <button id="tcModeBtn" onclick="cycleDriveMode()" class="tool-btn px-2 py-0.5 rounded-md text-[9px] font-bold text-cyan-300">NORMAL</button>
+          </div>
+          <input id="touchSteerSlider" type="range" min="-100" max="100" value="0" class="steer-slider w-full">
+        </div>
+      </div>
+
+      <div class="bg-slate-950/90 border border-cyan-500/40 rounded-xl px-2.5 py-1.5 flex items-center gap-2.5 shrink-0">
+        <div class="flex flex-col gap-1">
+          <div class="grid grid-cols-4 gap-1">
+            <button id="tcGearP" onclick="setGearDirect(0)" class="tool-btn w-8 h-7 rounded-lg font-digital font-black text-xs">P</button>
+            <button id="tcGearR" onclick="setGearDirect(1)" class="tool-btn w-8 h-7 rounded-lg font-digital font-black text-xs">R</button>
+            <button id="tcGearN" onclick="setGearDirect(2)" class="tool-btn w-8 h-7 rounded-lg font-digital font-black text-xs">N</button>
+            <button id="tcGearD" onclick="setGearDirect(3)" class="tool-btn w-8 h-7 rounded-lg font-digital font-black text-xs">D</button>
+          </div>
+          <button id="tcHandbrakeBtn" onclick="toggleHandbrake()" class="tool-btn h-8 rounded-lg font-bold text-[11px] text-red-400 border-red-500/50">
+            FREIO (P)
+          </button>
+        </div>
+
+        <div class="flex flex-col items-center">
+          <span class="text-[8px] font-digital font-bold text-emerald-400 leading-none mb-0.5">ACELERAR</span>
+          <div class="vertical-pedal-wrap">
+            <input id="touchAccelSlider" type="range" min="0" max="100" value="0" class="accel-vertical">
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL: CLIMA DETALHADO -->
+  <div id="weatherModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3">
+    <div class="bg-slate-950 border border-cyan-500/50 rounded-2xl max-w-xl w-full p-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-2 mb-3">
+        <div>
+          <h2 class="font-digital text-base font-bold text-cyan-300">Clima & Previsão</h2>
+          <div id="wmLocation" class="text-[11px] text-slate-400">São Paulo, BR</div>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="fetchWeather(true)" class="tool-btn px-2.5 py-1 rounded-lg text-cyan-300 font-bold text-xs">Atualizar</button>
+          <button onclick="closeWeatherModal()" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs">Fechar</button>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between bg-slate-900/90 border border-slate-800 rounded-2xl p-3 mb-3">
+        <div class="flex items-center gap-3">
+          <span id="wmIcon" class="text-4xl">⛅</span>
+          <div>
+            <div id="wmTemp" class="font-digital text-3xl font-black text-white">--°C</div>
+            <div id="wmCond" class="text-xs text-cyan-300 font-semibold">--</div>
+          </div>
+        </div>
+        <div class="text-right text-xs text-slate-300 space-y-1">
+          <div>Umidade: <b id="wmHumidity" class="text-white">--%</b></div>
+          <div>Vento: <b id="wmWind" class="text-white">-- km/h</b></div>
+          <div>Mín / Máx: <b id="wmMinMax" class="text-cyan-300">--° / --°</b></div>
+        </div>
+      </div>
+
+      <div class="mb-3">
+        <div class="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Próximas Horas</div>
+        <div id="wmHourly" class="grid grid-cols-6 gap-1.5 text-center text-xs"></div>
+      </div>
+
+      <div>
+        <div class="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Próximos 5 Dias</div>
+        <div id="wmDaily" class="space-y-1.5 text-xs"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: MAPA PS4/PS5 + TESTADOR AO VIVO -->
+  <div id="mapModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3">
+    <div class="bg-slate-950 border border-cyan-500/50 rounded-2xl max-w-2xl w-full p-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-2 mb-3">
+        <h2 class="font-digital text-base sm:text-lg font-bold text-cyan-300">Mapa do Controle PS4 / PS5 & Teclado</h2>
+        <button onclick="toggleMapModal(false)" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs">Fechar</button>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs mb-4">
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-2.5 space-y-1.5">
+          <div class="flex justify-between"><span class="text-slate-400">Ignição (START / STOP)</span><b class="text-cyan-300">OPTIONS / Enter</b></div>
+          <div class="flex justify-between"><span class="text-slate-400">Acelerador progressivo</span><b class="text-emerald-400">R2 / Tecla W</b></div>
+          <div class="flex justify-between"><span class="text-slate-400">Ré (Toggle: engata/volta)</span><b class="text-amber-300">L2 / Tecla R</b></div>
+          <div class="flex justify-between"><span class="text-slate-400">Direção (Esq/Dir)</span><b class="text-cyan-300">Analógico Dir. (R3) / A-D</b></div>
+          <div class="flex justify-between"><span class="text-slate-400">Câmbio (P-R-N-D)</span><b class="text-white">Setas ↑ ↓ / ArrowUp-Down</b></div>
+          <div class="flex justify-between"><span class="text-slate-400">Freio de Mão</span><b class="text-red-400">O (Bolinha) / Espaço</b></div>
+        </div>
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-2.5 space-y-1.5">
+          <div class="flex justify-between"><span class="text-slate-400">Seta Esquerda</span><b class="text-emerald-300">L1 / Tecla Q</b></div>
+          <div class="flex justify-between"><span class="text-slate-400">Seta Direita</span><b class="text-emerald-300">R1 / Tecla E</b></div>
+          <div class="flex justify-between"><span class="text-slate-400">Pisca-Alerta</span><b class="text-amber-400">▲ (Triângulo) / Tecla H</b></div>
+          <div class="flex justify-between"><span class="text-slate-400">Farol (Off→B→A→B→Off)</span><b class="text-sky-400">□ (Quadrado) / Tecla L</b></div>
+          <div class="flex justify-between"><span class="text-slate-400">Modo (Normal/Sport/Eco)</span><b class="text-pink-400">✕ (X) / Tecla M</b></div>
+        </div>
+      </div>
+
+      <div class="bg-slate-900/90 border border-cyan-500/30 rounded-xl p-3 text-xs">
+        <div class="flex items-center justify-between mb-2">
+          <span class="font-bold text-cyan-300">Testador ao Vivo do Controle</span>
+          <span id="liveGpName" class="text-slate-400">Nenhum controle detectado</span>
+        </div>
+        <div class="grid grid-cols-3 gap-2 font-digital text-[11px]">
+          <div class="bg-slate-950 rounded-lg p-2">R2: <b id="liveR2" class="text-emerald-400">0%</b></div>
+          <div class="bg-slate-950 rounded-lg p-2">L2: <b id="liveL2" class="text-amber-400">0%</b></div>
+          <div class="bg-slate-950 rounded-lg p-2">R3 X: <b id="liveR3X" class="text-cyan-300">0%</b></div>
+        </div>
+        <div class="mt-2 text-[11px] text-slate-300">
+          Botões pressionados: <b id="liveBtns" class="text-cyan-300 font-digital">nenhum</b>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const NUS_SERVICE_UUID = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
+    const NUS_RX_UUID      = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';
+    const NUS_TX_UUID      = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';
+
+    const GEARS = ['P', 'R', 'N', 'D'];
+
+    const DRIVE_MODES = [
+      { id: 1, name: 'NORMAL', limit: 75,  color: '#00e5ff', pillClass: 'bg-cyan-500/20 border-cyan-400/60 text-cyan-300' },
+      { id: 2, name: 'SPORT',  limit: 100, color: '#ff2a3c', pillClass: 'bg-red-500/20 border-red-400/70 text-red-300' },
+      { id: 0, name: 'ECO',    limit: 50,  color: '#00ff88', pillClass: 'bg-emerald-500/20 border-emerald-400/60 text-emerald-300' }
+    ];
+
+    const HEADLIGHT_CYCLE = ['OFF', 'LOW', 'HIGH', 'LOW'];
+    const WEEKDAYS_PT = ['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB'];
+    const MONTHS_PT   = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'];
+
+    const GP_KEY_NAMES = {
+      19: '↑ (D-Pad Cima)',
+      20: '↓ (D-Pad Baixo)',
+      21: '← (D-Pad Esq)',
+      22: '→ (D-Pad Dir)',
+      96: '✕ (X)',
+      97: 'O (Bolinha)',
+      99: '□ (Quadrado)',
+      100: '▲ (Triângulo)',
+      102: 'L1',
+      103: 'R1',
+      104: 'L2',
+      105: 'R2',
+      106: 'L3',
+      107: 'R3',
+      108: 'OPTIONS',
+      109: 'SHARE',
+      110: 'PS'
+    };
+
+    function isFlutterNative() {
+      return !!(window.FlutterBridge && typeof window.FlutterBridge.postMessage === 'function');
+    }
+
+    function sendToFlutter(obj) {
+      if (isFlutterNative()) {
+        window.FlutterBridge.postMessage(JSON.stringify(obj));
+        return true;
+      }
+      return false;
+    }
+
+    /* =========================================================================
+       POPUP DE ATUALIZAÇÃO OTA
+       ========================================================================= */
+    window.onNativeUpdateAvailable = function(versionName, notes) {
+      document.getElementById('updVersionTag').textContent = 'v' + versionName;
+      document.getElementById('updNotes').textContent = notes || 'Nova versão disponível.';
+      document.getElementById('updProgressWrap').classList.add('hidden');
+      document.getElementById('updActions').classList.remove('hidden');
+      document.getElementById('updateModal').classList.remove('hidden');
+    };
+
+    window.onNativeUpdateProgress = function(pct, statusText) {
+      const wrap = document.getElementById('updProgressWrap');
+      const bar = document.getElementById('updProgressBar');
+      const txt = document.getElementById('updStatusText');
+      wrap.classList.remove('hidden');
+      txt.textContent = statusText || '';
+
+      if (pct < 0) {
+        bar.style.width = '100%';
+        bar.className = 'h-full bg-red-500 transition-all duration-150';
+        document.getElementById('updActions').classList.remove('hidden');
+      } else {
+        bar.style.width = pct + '%';
+        bar.className = 'h-full bg-gradient-to-r from-cyan-400 to-emerald-400 transition-all duration-150';
+      }
+    };
+
+    function dismissUpdateModal() {
+      document.getElementById('updateModal').classList.add('hidden');
+    }
+
+    function confirmAppUpdate() {
+      document.getElementById('updActions').classList.add('hidden');
+      document.getElementById('updProgressWrap').classList.remove('hidden');
+      sendToFlutter({ type: 'startAppUpdate' });
+    }
+
+    function manualCheckUpdate() {
+      closeDrawer();
+      showToast('Verificando atualizações...');
+      if (!sendToFlutter({ type: 'checkUpdate' })) {
+        showToast('Disponível apenas no APK Android.');
+      }
+    }
+
+    const state = {
+      stage: 'connect',
+      bootStartMs: 0,
+      bulbCheckActive: false,
+
+      accelInput: 0,
+      steerInput: 0,
+
+      gearIndex: 0,
+      prevGearBeforeRev: 3,
+      modeCycleIdx: 0,
+      handbrake: true,
+      hbAlertUntil: 0,
+
+      headlightStep: 0,
+      turnLeft: false,
+      turnRight: false,
+      hazard: false,
+      blinkPhase: false,
+      soundEnabled: true,
+
+      throttleCmd: 0,
+      speedKmh: 0,
+      targetSpeedKmh: 0,
+      rpm: 0.0,
+      targetRpm: 0.0,
+      vbat: 7.4,
+      batPct: 80,
+      tripKm: 0.0,
+      hasBleTelemetry: false,
+
+      sourceMode: 'sim',
+      bleConnected: false,
+      bleDevice: null,
+      bleRxChar: null,
+      bleTxChar: null,
+      bleBusy: false,
+      pendingStage2OnConnect: false,
+
+      showTouchControls: false,
+      gamepadConnected: false,
+      drawerOpen: false
+    };
+
+    const keys = {};
+    let prevGpButtons = [];
+    let prevL2Pressed = false;
+    const touchInput = { accel: 0, steer: 0 };
+    const nativeGp = {
+      active: false,
+      name: '',
+      r2: 0,
+      l2: 0,
+      rx: 0,
+      digitalR2: false,
+      prevL2: false,
+      prevHatY: 0,
+      downKeys: {}
+    };
+    let lastRevToggleMs = 0;
+    let lastGearShiftMs = 0;
+    let audioCtx = null;
+
+    const topDrawerEl = document.getElementById('topDrawer');
+    const drawerBackdropEl = document.getElementById('drawerBackdrop');
+
+    function openDrawer() {
+      state.drawerOpen = true;
+      topDrawerEl.classList.add('open');
+      drawerBackdropEl.classList.remove('hidden');
+    }
+
+    function closeDrawer() {
+      state.drawerOpen = false;
+      topDrawerEl.classList.remove('open');
+      drawerBackdropEl.classList.add('hidden');
+    }
+
+    function openMapModalFromDrawer() {
+      closeDrawer();
+      toggleMapModal(true);
+    }
+
+    let dragStartY = null;
+    let dragFromTop = false;
+
+    window.addEventListener('pointerdown', (e) => {
+      if (e.target.tagName === 'INPUT') return;
+      dragStartY = e.clientY;
+      dragFromTop = (e.clientY <= 72);
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (dragStartY === null) return;
+      const dy = e.clientY - dragStartY;
+      if (!state.drawerOpen && dragFromTop && dy > 36) {
+        openDrawer();
+        dragStartY = null;
+      } else if (state.drawerOpen && dy < -36) {
+        closeDrawer();
+        dragStartY = null;
+      }
+    });
+
+    window.addEventListener('pointerup', () => { dragStartY = null; });
+    window.addEventListener('pointercancel', () => { dragStartY = null; });
+
+    function showToast(msg, isWarning = false) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.className = `toast-pos fixed left-1/2 -translate-x-1/2 z-[60] px-4 py-2 rounded-xl text-xs sm:text-sm font-bold shadow-2xl pointer-events-none transition-opacity duration-200 whitespace-nowrap ${
+        isWarning
+          ? 'bg-red-950/95 border border-red-500 text-red-100'
+          : 'bg-slate-950/95 border border-cyan-400/60 text-cyan-100'
+      }`;
+      el.classList.remove('opacity-0');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.add('opacity-0'), 2300);
+    }
+
+    function playBlinkerTick(isOn) {
+      if (!state.soundEnabled) return;
+      if (sendToFlutter({ type: 'playRelay', high: !!isOn })) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(isOn ? 920 : 660, audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.06, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.032);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.035);
+      } catch (e) {}
+    }
+
+    function playEvIgnitionSound() {
+      if (!state.soundEnabled) return;
+      sendToFlutter({ type: 'playIgnition' });
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const t0 = audioCtx.currentTime;
+
+        const clickOsc = audioCtx.createOscillator();
+        const clickGain = audioCtx.createGain();
+        clickOsc.type = 'square';
+        clickOsc.frequency.setValueAtTime(1400, t0);
+        clickGain.gain.setValueAtTime(0.04, t0);
+        clickGain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.025);
+        clickOsc.connect(clickGain);
+        clickGain.connect(audioCtx.destination);
+        clickOsc.start(t0);
+        clickOsc.stop(t0 + 0.03);
+
+        const bass = audioCtx.createOscillator();
+        const bassGain = audioCtx.createGain();
+        bass.type = 'sine';
+        bass.frequency.setValueAtTime(55, t0 + 0.05);
+        bass.frequency.exponentialRampToValueAtTime(110, t0 + 1.2);
+        bassGain.gain.setValueAtTime(0.001, t0 + 0.05);
+        bassGain.gain.linearRampToValueAtTime(0.14, t0 + 0.55);
+        bassGain.gain.exponentialRampToValueAtTime(0.001, t0 + 1.7);
+        bass.connect(bassGain);
+        bassGain.connect(audioCtx.destination);
+        bass.start(t0 + 0.05);
+        bass.stop(t0 + 1.75);
+
+        const freqs = [523.25, 659.25, 783.99, 987.77];
+        freqs.forEach((f, idx) => {
+          const osc = audioCtx.createOscillator();
+          const g = audioCtx.createGain();
+          const st = t0 + 0.14 + idx * 0.12;
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(f, st);
+          g.gain.setValueAtTime(0.001, st);
+          g.gain.linearRampToValueAtTime(0.065, st + 0.08);
+          g.gain.exponentialRampToValueAtTime(0.001, st + 1.15);
+          osc.connect(g);
+          g.connect(audioCtx.destination);
+          osc.start(st);
+          osc.stop(st + 1.2);
+        });
+      } catch (e) {}
+    }
+
+    function playEvShutdownSound() {
+      if (!state.soundEnabled) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const t0 = audioCtx.currentTime;
+        [659.25, 493.88, 329.63].forEach((f, idx) => {
+          const osc = audioCtx.createOscillator();
+          const g = audioCtx.createGain();
+          const st = t0 + idx * 0.09;
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(f, st);
+          g.gain.setValueAtTime(0.055, st);
+          g.gain.exponentialRampToValueAtTime(0.001, st + 0.45);
+          osc.connect(g);
+          g.connect(audioCtx.destination);
+          osc.start(st);
+          osc.stop(st + 0.48);
+        });
+      } catch (e) {}
+    }
+
+    function toggleBlinkerSound() {
+      state.soundEnabled = !state.soundEnabled;
+      document.getElementById('btnSoundToggle').classList.toggle('active-cyan', state.soundEnabled);
+      showToast(state.soundEnabled ? 'Som de seta e ignição ativado' : 'Som desativado');
+    }
+
+    function updateStage2Badge() {
+      const badgeText = document.getElementById('stage2BadgeText');
+      badgeText.textContent = state.bleConnected
+        ? 'BLE CONECTADO • PRONTO'
+        : 'MODO SIMULAÇÃO • PRONTO';
+    }
+
+    function showStage2() {
+      state.stage = 'standby';
+      state.throttleCmd = 0;
+      state.speedKmh = 0;
+      state.rpm = 0;
+      updateStage2Badge();
+      document.getElementById('stage1Screen').classList.add('hidden');
+      const s2 = document.getElementById('stage2Screen');
+      s2.classList.remove('hidden');
+      requestAnimationFrame(() => s2.classList.remove('opacity-0'));
+    }
+
+    function backToStage1() {
+      state.stage = 'connect';
+      document.getElementById('stage2Screen').classList.add('hidden');
+      document.getElementById('stage1Screen').classList.remove('hidden');
+    }
+
+    async function connectBleFromStage1() {
+      state.pendingStage2OnConnect = true;
+      const ok = await handleConnectBleClick();
+      if (ok && !isFlutterNative()) {
+        state.pendingStage2OnConnect = false;
+        showStage2();
+      }
+    }
+
+    function enterSimulationStage2() {
+      state.pendingStage2OnConnect = false;
+      state.sourceMode = 'sim';
+      setSourceMode('sim');
+      showStage2();
+    }
+
+    function setClusterPreBoot(isPreBoot) {
+      ['cybertruckWrap', 'rpmGaugeWrap', 'speedGaugeWrap', 'clockWrap', 'weatherWrap', 'telltaleBar', 'steerBarWrap', 'gearBarWrap']
+        .forEach(id => {
+          const el = document.getElementById(id);
+          if (el) el.classList.toggle('pre-boot', isPreBoot);
+        });
+    }
+
+    function startIgnitionSequence() {
+      if (state.stage !== 'standby') return;
+      state.stage = 'booting';
+      state.bootStartMs = performance.now();
+      state.bulbCheckActive = true;
+      state.speedKmh = 0;
+      state.rpm = 0;
+
+      playEvIgnitionSound();
+      setClusterPreBoot(true);
+
+      const s2 = document.getElementById('stage2Screen');
+      s2.classList.add('opacity-0');
+      setTimeout(() => s2.classList.add('hidden'), 420);
+
+      setTimeout(() => {
+        document.getElementById('cybertruckWrap').classList.remove('pre-boot');
+        const frontBar = document.getElementById('svgFrontBar');
+        const highBeams = document.getElementById('svgHighBeamBeams');
+        frontBar.setAttribute('fill', '#e0f2fe');
+        frontBar.setAttribute('filter', 'url(#lightGlow)');
+        highBeams.setAttribute('opacity', '1');
+        setTimeout(() => {
+          if (state.headlightStep === 0) {
+            frontBar.setAttribute('fill', '#475569');
+            frontBar.removeAttribute('filter');
+            highBeams.setAttribute('opacity', '0');
+          }
+        }, 420);
+      }, 120);
+
+      setTimeout(() => {
+        document.getElementById('rpmGaugeWrap').classList.remove('pre-boot');
+        document.getElementById('speedGaugeWrap').classList.remove('pre-boot');
+      }, 550);
+
+      setTimeout(() => {
+        ['clockWrap', 'weatherWrap', 'telltaleBar', 'steerBarWrap', 'gearBarWrap'].forEach(id => {
+          document.getElementById(id).classList.remove('pre-boot');
+        });
+      }, 950);
+
+      setTimeout(() => {
+        if (state.stage === 'booting') {
+          state.bulbCheckActive = false;
+          state.speedKmh = 0;
+          state.rpm = 0;
+          state.stage = 'running';
+          showToast('Cybertruck EV pronto!');
+        }
+      }, 2800);
+    }
+
+    function shutdownIgnition() {
+      if (state.stage !== 'running' && state.stage !== 'booting') return;
+      closeDrawer();
+      state.throttleCmd = 0;
+      state.speedKmh = 0;
+      state.rpm = 0;
+      state.bulbCheckActive = false;
+      playEvShutdownSound();
+
+      setClusterPreBoot(true);
+      setTimeout(() => showStage2(), 550);
+    }
+
+    function toggleFullscreen() {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen?.().catch(() => {});
+      } else {
+        document.exitFullscreen?.().catch(() => {});
+      }
+      closeDrawer();
+    }
+
+    function toggleMapModal(open) {
+      document.getElementById('mapModal').classList.toggle('hidden', !open);
+    }
+
+    function setSourceMode(mode) {
+      state.sourceMode = mode;
+      document.getElementById('btnModeSim').className = mode === 'sim'
+        ? 'px-2.5 py-1 rounded-lg font-bold bg-cyan-500/25 text-cyan-300'
+        : 'px-2.5 py-1 rounded-lg font-bold text-slate-400';
+      document.getElementById('btnModeReal').className = mode === 'real'
+        ? 'px-2.5 py-1 rounded-lg font-bold bg-emerald-500/25 text-emerald-300'
+        : 'px-2.5 py-1 rounded-lg font-bold text-slate-400';
+      if (mode === 'real' && !state.bleConnected) {
+        handleConnectBleClick();
+      }
+    }
+
+    function setOnScreenControls(enabled) {
+      state.showTouchControls = enabled;
+      document.getElementById('onScreenControls').classList.toggle('hidden', !enabled);
+      document.getElementById('clusterMain').classList.toggle('touch-active', enabled);
+      document.getElementById('btnTouchToggle').classList.toggle('active-cyan', enabled);
+
+      if (enabled) {
+        state.gamepadConnected = false;
+        prevGpButtons = [];
+        prevL2Pressed = false;
+        nativeGp.r2 = 0;
+        nativeGp.digitalR2 = false;
+        nativeGp.rx = 0;
+        updateGamepadBadge('Desconectado (Modo Tela)', false);
+        showToast('Controles na tela ativos — Gamepad desativado');
+      } else {
+        touchInput.accel = 0;
+        touchInput.steer = 0;
+        document.getElementById('touchAccelSlider').value = 0;
+        document.getElementById('touchSteerSlider').value = 0;
+        updateGamepadBadge(nativeGp.active ? 'PS4/PS5 Conectado' : 'Sem Controle PS4/PS5', nativeGp.active);
+      }
+    }
+
+    function toggleOnScreenControls() {
+      setOnScreenControls(!state.showTouchControls);
+      closeDrawer();
+    }
+
+    function updateGamepadBadge(text, active) {
+      const gpBadge = document.getElementById('gpBadge');
+      const gpText = document.getElementById('gpText');
+      gpText.textContent = text;
+      gpBadge.className = active
+        ? 'flex items-center gap-1.5 bg-slate-900/90 border border-cyan-400/60 px-2.5 py-1 rounded-xl text-cyan-300'
+        : 'flex items-center gap-1.5 bg-slate-900/90 border border-slate-700/70 px-2.5 py-1 rounded-xl text-slate-400';
+    }
+
+    function polarToCartesian(cx, cy, r, angleDeg) {
+      const rad = (angleDeg - 90) * Math.PI / 180;
+      return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
+    }
+
+    function describeArc(cx, cy, r, startAngle, endAngle) {
+      const start = polarToCartesian(cx, cy, r, endAngle);
+      const end = polarToCartesian(cx, cy, r, startAngle);
+      const largeArc = (endAngle - startAngle) <= 180 ? '0' : '1';
+      return `M ${start.x} ${start.y} A ${r} ${r} 0 ${largeArc} 0 ${end.x} ${end.y}`;
+    }
+
+    function buildGaugeTicks() {
+      const rpmGroup = document.getElementById('rpmTicks');
+      const speedGroup = document.getElementById('speedTicks');
+      const startAng = -135, sweep = 270;
+
+      for (let i = 0; i <= 32; i++) {
+        const val = i / 4;
+        const ang = startAng + (val / 8) * sweep;
+        const isMajor = (i % 4 === 0);
+        const isRed = val >= 6.5;
+        const p1 = polarToCartesian(150, 150, isMajor ? 112 : 120, ang);
+        const p2 = polarToCartesian(150, 150, 128, ang);
+
+        const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        line.setAttribute('x1', p1.x); line.setAttribute('y1', p1.y);
+        line.setAttribute('x2', p2.x); line.setAttribute('y2', p2.y);
+        line.setAttribute('stroke', isRed ? '#ff2a3c' : (isMajor ? '#f8fafc' : '#64748b'));
+        line.setAttribute('stroke-width', isMajor ? '3' : '1.5');
+        rpmGroup.appendChild(line);
+
+        if (isMajor) {
+          const tp = polarToCartesian(150, 150, 96, ang);
+          const txt = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+          txt.setAttribute('x', tp.x); txt.setAttribute('y', tp.y + 5);
+          txt.setAttribute('text-anchor', 'middle');
+          txt.setAttribute('fill', isRed ? '#ff2a3c' : '#ffffff');
+          txt.setAttribute('font-size', '15');
+          txt.setAttribute('font-weight', '800');
+          txt.setAttribute('class', 'font-digital');
+          txt.textContent = val;
+          rpmGroup.appendChild(txt);
+        }
+      }
+
+      for (let v = 0; v <= 120; v += 10) {
+        const ang = startAng + (v / 120) * sweep;
+        const isMajor = (v % 20 === 0);
+        const p1 = polarToCartesian(150, 150, isMajor ? 112 : 120, ang);
+        const p2 = polarToCartesian(150, 150, 128, ang);
+
+        const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        line.setAttribute('x1', p1.x); line.setAttribute('y1', p1.y);
+        line.setAttribute('x2', p2.x); line.setAttribute('y2', p2.y);
+        line.setAttribute('stroke', v >= 100 ? '#ff1e7a' : (isMajor ? '#f8fafc' : '#64748b'));
+        line.setAttribute('stroke-width', isMajor ? '2.8' : '1.4');
+        speedGroup.appendChild(line);
+
+        if (isMajor) {
+          const tp = polarToCartesian(150, 150, 95, ang);
+          const txt = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+          txt.setAttribute('x', tp.x); txt.setAttribute('y', tp.y + 4);
+          txt.setAttribute('text-anchor', 'middle');
+          txt.setAttribute('fill', v >= 100 ? '#ff5c93' : '#ffffff');
+          txt.setAttribute('font-size', '13');
+          txt.setAttribute('font-weight', '800');
+          txt.setAttribute('class', 'font-digital');
+          txt.textContent = v;
+          speedGroup.appendChild(txt);
+        }
+      }
+    }
+
+    const WMO_MAP = {
+      0:  { icon: '☀️', text: 'Céu limpo' },
+      1:  { icon: '🌤️', text: 'Poucas nuvens' },
+      2:  { icon: '⛅', text: 'Parc. nublado' },
+      3:  { icon: '☁️', text: 'Nublado' },
+      45: { icon: '🌫️', text: 'Neblina' },
+      48: { icon: '🌫️', text: 'Nevoeiro' },
+      51: { icon: '🌦️', text: 'Garoa leve' },
+      53: { icon: '🌦️', text: 'Garoa' },
+      55: { icon: '🌧️', text: 'Garoa forte' },
+      61: { icon: '🌧️', text: 'Chuva leve' },
+      63: { icon: '🌧️', text: 'Chuva' },
+      65: { icon: '⛈️', text: 'Chuva forte' },
+      80: { icon: '🌦️', text: 'Pancadas' },
+      81: { icon: '🌧️', text: 'Pancadas' },
+      82: { icon: '⛈️', text: 'Tempestade' },
+      95: { icon: '⛈️', text: 'Trovoadas' },
+      96: { icon: '⛈️', text: 'Trovoadas' },
+      99: { icon: '⛈️', text: 'Tempestade' }
+    };
+
+    function getWmoInfo(code) { return WMO_MAP[code] || { icon: '🌤️', text: 'Variável' }; }
+    function openWeatherModal() { document.getElementById('weatherModal').classList.remove('hidden'); }
+    function closeWeatherModal() { document.getElementById('weatherModal').classList.add('hidden'); }
+
+    async function loadOpenMeteo(lat, lon, locLabel) {
+      try {
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m&hourly=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=6`;
+        const res = await fetch(url);
+        const data = await res.json();
+
+        const cur = data.current;
+        const info = getWmoInfo(cur.weather_code);
+        const temp = Math.round(cur.temperature_2m);
+        const tMin = Math.round(data.daily.temperature_2m_min[0]);
+        const tMax = Math.round(data.daily.temperature_2m_max[0]);
+
+        document.getElementById('wIcon').textContent = info.icon;
+        document.getElementById('wTemp').textContent = `${temp}°C`;
+        document.getElementById('wMinMax').textContent = `${tMin}°/${tMax}°`;
+        document.getElementById('wCond').textContent = info.text;
+
+        let miniHtml = '';
+        for (let i = 1; i <= 3; i++) {
+          const d = new Date(data.daily.time[i] + 'T12:00:00');
+          const wd = WEEKDAYS_PT[d.getDay()];
+          const di = getWmoInfo(data.daily.weather_code[i]);
+          const mx = Math.round(data.daily.temperature_2m_max[i]);
+          miniHtml += `<div class="text-center leading-tight"><div class="text-slate-400 font-bold">${wd}</div><div class="text-[11px]">${di.icon}</div><div class="font-digital text-slate-200">${mx}°</div></div>`;
+        }
+        document.getElementById('wMiniForecast').innerHTML = miniHtml;
+
+        document.getElementById('wmLocation').textContent = locLabel;
+        document.getElementById('wmIcon').textContent = info.icon;
+        document.getElementById('wmTemp').textContent = `${temp}°C`;
+        document.getElementById('wmCond').textContent = info.text;
+        document.getElementById('wmHumidity').textContent = `${cur.relative_humidity_2m}%`;
+        document.getElementById('wmWind').textContent = `${Math.round(cur.wind_speed_10m)} km/h`;
+        document.getElementById('wmMinMax').textContent = `${tMin}° / ${tMax}°`;
+
+        const nowIso = cur.time.slice(0, 13);
+        let startIdx = data.hourly.time.findIndex(t => t.startsWith(nowIso));
+        if (startIdx < 0) startIdx = 0;
+        let hourlyHtml = '';
+        for (let i = startIdx + 1; i <= startIdx + 6 && i < data.hourly.time.length; i++) {
+          const hh = data.hourly.time[i].slice(11, 16);
+          const hi = getWmoInfo(data.hourly.weather_code[i]);
+          const ht = Math.round(data.hourly.temperature_2m[i]);
+          hourlyHtml += `<div class="bg-slate-900/90 border border-slate-800 rounded-xl p-2"><div class="text-slate-400 text-[10px]">${hh}</div><div class="text-lg my-0.5">${hi.icon}</div><div class="font-digital font-bold text-white">${ht}°</div></div>`;
+        }
+        document.getElementById('wmHourly').innerHTML = hourlyHtml;
+
+        let dailyHtml = '';
+        for (let i = 1; i <= 5 && i < data.daily.time.length; i++) {
+          const d = new Date(data.daily.time[i] + 'T12:00:00');
+          const label = `${WEEKDAYS_PT[d.getDay()]} ${String(d.getDate()).padStart(2, '0')} ${MONTHS_PT[d.getMonth()]}`;
+          const di = getWmoInfo(data.daily.weather_code[i]);
+          const mn = Math.round(data.daily.temperature_2m_min[i]);
+          const mx = Math.round(data.daily.temperature_2m_max[i]);
+          dailyHtml += `<div class="flex items-center justify-between bg-slate-900/80 border border-slate-800 rounded-xl px-3 py-2"><span class="font-digital font-bold text-slate-200 w-24">${label}</span><span class="flex items-center gap-1.5 text-slate-300"><span class="text-base">${di.icon}</span>${di.text}</span><span class="font-digital font-bold text-cyan-300">${mn}° / ${mx}°</span></div>`;
+        }
+        document.getElementById('wmDaily').innerHTML = dailyHtml;
+      } catch (err) {
+        document.getElementById('wCond').textContent = 'Sem conexão';
+      }
+    }
+
+    function fetchWeather(userTriggered = false) {
+      if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            loadOpenMeteo(pos.coords.latitude.toFixed(4), pos.coords.longitude.toFixed(4), 'Localização atual (GPS)');
+            if (userTriggered) showToast('Clima atualizado via GPS!');
+          },
+          () => {
+            loadOpenMeteo(-23.75, -46.69, 'São Paulo, BR');
+            if (userTriggered) showToast('Clima atualizado (São Paulo)');
+          },
+          { timeout: 4000 }
+        );
+      } else {
+        loadOpenMeteo(-23.75, -46.69, 'São Paulo, BR');
+      }
+    }
+
+    function getHeadlightMode() { return HEADLIGHT_CYCLE[state.headlightStep]; }
+
+    function toggleTurn(side) {
+      state.hazard = false;
+      if (side === 'left') {
+        state.turnLeft = !state.turnLeft;
+        if (state.turnLeft) state.turnRight = false;
+      } else {
+        state.turnRight = !state.turnRight;
+        if (state.turnRight) state.turnLeft = false;
+      }
+    }
+
+    function toggleHazard() {
+      state.hazard = !state.hazard;
+      if (state.hazard) { state.turnLeft = false; state.turnRight = false; }
+    }
+
+    function cycleHeadlights() {
+      state.headlightStep = (state.headlightStep + 1) % 4;
+      const labels = ['Farol Desligado', 'Farol Baixo', 'Farol Alto', 'Farol Baixo'];
+      showToast(labels[state.headlightStep]);
+    }
+
+    function toggleHandbrake() {
+      state.handbrake = !state.handbrake;
+      if (!state.handbrake) state.hbAlertUntil = 0;
+      showToast(state.handbrake ? 'Freio de mão ACIONADO' : 'Freio de mão LIBERADO', state.handbrake);
+    }
+
+    function shiftGear(delta) {
+      const now = performance.now();
+      if (now - lastGearShiftMs < 160) return;
+      lastGearShiftMs = now;
+      const next = Math.max(0, Math.min(GEARS.length - 1, state.gearIndex + delta));
+      if (next !== state.gearIndex) {
+        state.gearIndex = next;
+        showToast(`Câmbio: ${GEARS[state.gearIndex]}`);
+      }
+    }
+
+    function setGearDirect(idx) {
+      state.gearIndex = Math.max(0, Math.min(GEARS.length - 1, idx));
+    }
+
+    function toggleReverseGear() {
+      const now = performance.now();
+      if (now - lastRevToggleMs < 220) return;
+      lastRevToggleMs = now;
+
+      if (state.gearIndex !== 1) {
+        state.prevGearBeforeRev = state.gearIndex;
+        state.gearIndex = 1;
+        showToast('RÉ engatada (R)');
+      } else {
+        const restore = (state.prevGearBeforeRev !== 1 && state.prevGearBeforeRev >= 0 && state.prevGearBeforeRev <= 3)
+          ? state.prevGearBeforeRev
+          : 3;
+        state.gearIndex = restore;
+        showToast(`Câmbio restaurado: ${GEARS[state.gearIndex]}`);
+      }
+    }
+
+    function cycleDriveMode() {
+      state.modeCycleIdx = (state.modeCycleIdx + 1) % DRIVE_MODES.length;
+      const m = DRIVE_MODES[state.modeCycleIdx];
+      showToast(`Modo ${m.name} (${m.limit}% PWM)`);
+    }
+
+    window.onNativeBleStatus = function(connected, message, isError) {
+      const wasConnected = state.bleConnected;
+      state.bleConnected = !!connected;
+
+      const btnStage1 = document.getElementById('btnStage1Ble');
+      if (btnStage1) {
+        btnStage1.textContent = (message && message.toLowerCase().includes('buscando'))
+          ? 'BUSCANDO CARRINHO-BLE...'
+          : 'CONECTAR BLUETOOTH (BLE)';
+      }
+
+      if (state.bleConnected) {
+        state.sourceMode = 'real';
+        setSourceMode('real');
+        updateBleUI();
+        updateStage2Badge();
+        showToast(message || 'Conectado a Carrinho-BLE!');
+        if (state.pendingStage2OnConnect || state.stage === 'connect') {
+          state.pendingStage2OnConnect = false;
+          showStage2();
+        }
+      } else {
+        state.hasBleTelemetry = false;
+        updateBleUI();
+        updateStage2Badge();
+        if (message) {
+          showToast(message, !!isError || wasConnected);
+        }
+      }
+    };
+
+    window.onNativeBleTelemetry = function(rawText) {
+      parseBleTelemetryString(rawText);
+    };
+
+    async function handleConnectBleClick() {
+      if (state.showTouchControls) {
+        setOnScreenControls(false);
+      }
+      closeDrawer();
+
+      if (isFlutterNative()) {
+        if (state.bleConnected) {
+          sendToFlutter({ type: 'disconnectBle' });
+        } else {
+          showToast('Buscando Carrinho-BLE...');
+          sendToFlutter({ type: 'connectBle' });
+        }
+        return true;
+      }
+
+      if (state.bleConnected && state.bleDevice) {
+        state.bleDevice.gatt.disconnect();
+        return false;
+      }
+      if (!navigator.bluetooth) {
+        showToast('Web Bluetooth não suportado neste navegador.', true);
+        return false;
+      }
+
+      try {
+        showToast('Buscando Carrinho-BLE...');
+        const device = await navigator.bluetooth.requestDevice({
+          filters: [{ namePrefix: 'Carrinho' }, { services: [NUS_SERVICE_UUID] }],
+          optionalServices: [NUS_SERVICE_UUID]
+        });
+
+        state.bleDevice = device;
+        device.addEventListener('gattserverdisconnected', onBleDisconnected);
+
+        const server = await device.gatt.connect();
+        const service = await server.getPrimaryService(NUS_SERVICE_UUID);
+        state.bleRxChar = await service.getCharacteristic(NUS_RX_UUID);
+        state.bleTxChar = await service.getCharacteristic(NUS_TX_UUID);
+
+        await state.bleTxChar.startNotifications();
+        state.bleTxChar.addEventListener('characteristicvaluechanged', (ev) => {
+          const raw = new TextDecoder('utf-8').decode(ev.target.value).trim();
+          parseBleTelemetryString(raw);
+        });
+
+        state.bleConnected = true;
+        state.sourceMode = 'real';
+        updateBleUI();
+        updateStage2Badge();
+        showToast(`Conectado a ${device.name || 'Carrinho-BLE'}!`);
+        return true;
+      } catch (err) {
+        showToast('Conexão BLE cancelada.');
+        return false;
+      }
+    }
+
+    function onBleDisconnected() {
+      state.bleConnected = false;
+      state.bleRxChar = null;
+      state.bleTxChar = null;
+      state.bleBusy = false;
+      state.hasBleTelemetry = false;
+      updateBleUI();
+      showToast('BLE desconectado — modo Simulação ativo.', true);
+    }
+
+    function updateBleUI() {
+      const dot = document.getElementById('bleDot');
+      const txt = document.getElementById('bleStatusText');
+      const badge = document.getElementById('bleBadge');
+      const btn = document.getElementById('btnBle');
+
+      if (state.bleConnected) {
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#00ff88]';
+        txt.textContent = 'BLE CONECTADO';
+        txt.className = 'font-digital font-bold text-emerald-400 tracking-wide';
+        badge.className = 'flex items-center gap-1.5 bg-slate-900/90 border border-emerald-500/50 px-2.5 py-1 rounded-xl';
+        btn.textContent = 'Desconectar BLE';
+        btn.classList.add('active-green');
+      } else {
+        dot.className = 'w-2 h-2 rounded-full bg-cyan-400 animate-pulse';
+        txt.textContent = 'SIMULAÇÃO';
+        txt.className = 'font-digital font-bold text-cyan-300 tracking-wide';
+        badge.className = 'flex items-center gap-1.5 bg-slate-900/90 border border-cyan-500/40 px-2.5 py-1 rounded-xl';
+        btn.textContent = 'Conectar BLE';
+        btn.classList.remove('active-green');
+      }
+    }
+
+    function parseBleTelemetryString(raw) {
+      if (typeof raw !== 'string' || !raw.startsWith('S:')) return;
+      const parts = raw.slice(2).split(',');
+      if (parts.length >= 4) {
+        const vel = parseFloat(parts[0]);
+        const rpm = parseFloat(parts[1]);
+        const vbat = parseFloat(parts[2]);
+        const batPct = parseInt(parts[3], 10);
+
+        state.hasBleTelemetry = true;
+        if (!isNaN(vel)) state.targetSpeedKmh = Math.max(0, Math.min(120, vel));
+        if (!isNaN(rpm)) state.targetRpm = Math.max(0, Math.min(8, rpm));
+        if (!isNaN(vbat)) state.vbat = vbat;
+        if (!isNaN(batPct)) state.batPct = Math.max(0, Math.min(100, batPct));
+      }
+    }
+
+    setInterval(async () => {
+      if (!state.bleConnected) return;
+
+      let payload = 'C:0,0,0,32\n';
+      if (state.stage === 'running') {
+        const mode = DRIVE_MODES[state.modeCycleIdx];
+        const hl = getHeadlightMode();
+        const gear = GEARS[state.gearIndex];
+
+        let flags = 0;
+        if (state.turnLeft) flags |= 1;
+        if (state.turnRight) flags |= 2;
+        if (hl === 'LOW') flags |= 4;
+        if (hl === 'HIGH') flags |= 8;
+        if (state.hazard) flags |= 16;
+        if (state.handbrake) flags |= 32;
+        if (gear === 'R') flags |= 64;
+
+        payload = `C:${state.throttleCmd},${Math.round(state.steerInput)},${mode.id},${flags}\n`;
+      }
+
+      if (isFlutterNative()) {
+        sendToFlutter({ type: 'bleCmd', payload });
+        return;
+      }
+
+      if (!state.bleRxChar || state.bleBusy) return;
+      const bytes = new TextEncoder().encode(payload);
+      try {
+        state.bleBusy = true;
+        if (state.bleRxChar.writeValueWithoutResponse) {
+          await state.bleRxChar.writeValueWithoutResponse(bytes);
+        } else {
+          await state.bleRxChar.writeValue(bytes);
+        }
+      } catch (e) {
+      } finally {
+        state.bleBusy = false;
+      }
+    }, 65);
+
+    function markNativeGamepadDetected(name) {
+      nativeGp.active = true;
+      nativeGp.name = name || 'Controle PS4/PS5';
+      if (!state.showTouchControls && !state.gamepadConnected) {
+        state.gamepadConnected = true;
+        updateGamepadBadge('PS4/PS5 Conectado', true);
+      }
+      const s1gp = document.getElementById('stage1GpBadge');
+      if (s1gp) {
+        s1gp.classList.remove('hidden');
+        s1gp.classList.add('flex');
+        document.getElementById('stage1GpText').textContent = `Controle detectado: ${nativeGp.name.slice(0, 22)}`;
+      }
+      document.getElementById('liveGpName').textContent = nativeGp.name.slice(0, 32);
+    }
+
+    function updateNativeLiveButtonsUi() {
+      const active = Object.keys(nativeGp.downKeys)
+        .filter(k => nativeGp.downKeys[k])
+        .map(k => GP_KEY_NAMES[k] || `#${k}`);
+      document.getElementById('liveBtns').textContent = active.length ? active.join(', ') : 'nenhum';
+    }
+
+    window.onNativeGamepadKey = function(keyCode, down, name) {
+      markNativeGamepadDetected(name);
+      nativeGp.downKeys[keyCode] = !!down;
+      updateNativeLiveButtonsUi();
+
+      if (keyCode === 105) {
+        nativeGp.digitalR2 = !!down;
+      }
+
+      if (state.showTouchControls || !down) return;
+
+      if (keyCode === 108) {
+        if (state.stage === 'standby') startIgnitionSequence();
+        else if (state.stage === 'running') shutdownIgnition();
+        return;
+      }
+
+      if (state.stage !== 'running') return;
+
+      if (keyCode === 102) toggleTurn('left');
+      else if (keyCode === 103) toggleTurn('right');
+      else if (keyCode === 100) toggleHazard();
+      else if (keyCode === 99) cycleHeadlights();
+      else if (keyCode === 97) toggleHandbrake();
+      else if (keyCode === 96) cycleDriveMode();
+      else if (keyCode === 19) shiftGear(1);
+      else if (keyCode === 20) shiftGear(-1);
+      else if (keyCode === 104) toggleReverseGear();
+    };
+
+    window.onNativeGamepadMotion = function(rx, l2, r2, hatY, name) {
+      markNativeGamepadDetected(name);
+      nativeGp.rx = rx || 0;
+      nativeGp.l2 = l2 || 0;
+      nativeGp.r2 = r2 || 0;
+
+      const r2Display = Math.max(nativeGp.r2, nativeGp.digitalR2 ? 1 : 0);
+      document.getElementById('liveR2').textContent = `${Math.round(r2Display * 100)}%`;
+      document.getElementById('liveL2').textContent = `${Math.round(nativeGp.l2 * 100)}%`;
+      document.getElementById('liveR3X').textContent = `${Math.round(nativeGp.rx * 100)}%`;
+
+      if (state.showTouchControls || state.stage !== 'running') return;
+
+      if (nativeGp.l2 > 0.55 && !nativeGp.prevL2) {
+        nativeGp.prevL2 = true;
+        toggleReverseGear();
+      } else if (nativeGp.l2 < 0.20) {
+        nativeGp.prevL2 = false;
+      }
+
+      const hDir = hatY < -0.5 ? -1 : (hatY > 0.5 ? 1 : 0);
+      if (hDir !== 0 && nativeGp.prevHatY === 0) {
+        if (hDir < 0) shiftGear(1);
+        else shiftGear(-1);
+      }
+      nativeGp.prevHatY = hDir;
+    };
+
+    window.addEventListener('keydown', (e) => {
+      if (e.repeat) return;
+      keys[e.code] = true;
+
+      if (e.code === 'Enter') {
+        if (state.stage === 'standby') startIgnitionSequence();
+        else if (state.stage === 'running') shutdownIgnition();
+        return;
+      }
+
+      if (state.stage !== 'running') return;
+
+      if (e.code === 'KeyQ') toggleTurn('left');
+      if (e.code === 'KeyE') toggleTurn('right');
+      if (e.code === 'KeyH') toggleHazard();
+      if (e.code === 'KeyL') cycleHeadlights();
+      if (e.code === 'Space') { e.preventDefault(); toggleHandbrake(); }
+      if (e.code === 'KeyM') cycleDriveMode();
+      if (e.code === 'ArrowUp') { e.preventDefault(); shiftGear(1); }
+      if (e.code === 'ArrowDown') { e.preventDefault(); shiftGear(-1); }
+      if (e.code === 'KeyR' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') toggleReverseGear();
+    });
+    window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+    const touchSteerSlider = document.getElementById('touchSteerSlider');
+    touchSteerSlider.addEventListener('input', () => { touchInput.steer = parseInt(touchSteerSlider.value, 10); });
+    const resetTouchSteer = () => { touchSteerSlider.value = 0; touchInput.steer = 0; };
+    touchSteerSlider.addEventListener('pointerup', resetTouchSteer);
+    touchSteerSlider.addEventListener('pointercancel', resetTouchSteer);
+    touchSteerSlider.addEventListener('touchend', resetTouchSteer);
+
+    const touchAccelSlider = document.getElementById('touchAccelSlider');
+    touchAccelSlider.addEventListener('input', () => { touchInput.accel = parseInt(touchAccelSlider.value, 10) / 100; });
+    const resetTouchAccel = () => { touchAccelSlider.value = 0; touchInput.accel = 0; };
+    touchAccelSlider.addEventListener('pointerup', resetTouchAccel);
+    touchAccelSlider.addEventListener('pointercancel', resetTouchAccel);
+    touchAccelSlider.addEventListener('touchend', resetTouchAccel);
+
+    function pollInputs() {
+      let accel = 0, steer = 0;
+
+      if (!state.showTouchControls && nativeGp.active) {
+        const effR2 = Math.max(nativeGp.r2, nativeGp.digitalR2 ? 1.0 : 0.0);
+        if (effR2 > 0.03) accel = effR2;
+        if (Math.abs(nativeGp.rx) > 0.10) steer = Math.round(nativeGp.rx * 100);
+      }
+
+      if (!state.showTouchControls && !nativeGp.active) {
+        const gps = navigator.getGamepads ? navigator.getGamepads() : [];
+        let gp = null;
+        for (let i = 0; i < gps.length; i++) {
+          if (gps[i]) { gp = gps[i]; break; }
+        }
+
+        if (gp) {
+          if (!state.gamepadConnected) {
+            state.gamepadConnected = true;
+            updateGamepadBadge('PS4/PS5 Conectado', true);
+            const s1gp = document.getElementById('stage1GpBadge');
+            if (s1gp) {
+              s1gp.classList.remove('hidden');
+              s1gp.classList.add('flex');
+              document.getElementById('stage1GpText').textContent = `Controle detectado: ${gp.id.slice(0, 22)}`;
+            }
+            if (state.stage === 'running') showToast(`Controle conectado: ${gp.id.slice(0, 22)}`);
+          }
+
+          const optPressed = gp.buttons[9] ? gp.buttons[9].pressed : false;
+          if (optPressed && !prevGpButtons[9]) {
+            if (state.stage === 'standby') startIgnitionSequence();
+            else if (state.stage === 'running') shutdownIgnition();
+          }
+
+          const r2Raw = gp.buttons[7] ? gp.buttons[7].value : 0;
+          const l2Raw = gp.buttons[6] ? gp.buttons[6].value : 0;
+          const r3x   = gp.axes[2] !== undefined ? gp.axes[2] : 0;
+
+          if (state.stage === 'running') {
+            if (r2Raw > 0.03) accel = r2Raw;
+            if (Math.abs(r3x) > 0.10) steer = Math.round(r3x * 100);
+
+            if (l2Raw > 0.55 && !prevL2Pressed) {
+              prevL2Pressed = true;
+              toggleReverseGear();
+            } else if (l2Raw < 0.20) {
+              prevL2Pressed = false;
+            }
+          }
+
+          const pressedList = [];
+          gp.buttons.forEach((b, idx) => {
+            if (b.pressed) pressedList.push(idx);
+            if (state.stage === 'running' && b.pressed && !prevGpButtons[idx]) {
+              if (idx === 4) toggleTurn('left');
+              else if (idx === 5) toggleTurn('right');
+              else if (idx === 3) toggleHazard();
+              else if (idx === 2) cycleHeadlights();
+              else if (idx === 1) toggleHandbrake();
+              else if (idx === 0) cycleDriveMode();
+              else if (idx === 12) shiftGear(1);
+              else if (idx === 13) shiftGear(-1);
+            }
+            prevGpButtons[idx] = b.pressed;
+          });
+
+          document.getElementById('liveGpName').textContent = gp.id.slice(0, 32);
+          document.getElementById('liveR2').textContent = `${Math.round(r2Raw * 100)}%`;
+          document.getElementById('liveL2').textContent = `${Math.round(l2Raw * 100)}%`;
+          document.getElementById('liveR3X').textContent = `${Math.round(r3x * 100)}%`;
+          document.getElementById('liveBtns').textContent = pressedList.length ? pressedList.join(', ') : 'nenhum';
+        } else if (state.gamepadConnected) {
+          state.gamepadConnected = false;
+          updateGamepadBadge('Sem Controle PS4/PS5', false);
+        }
+      }
+
+      if (state.stage !== 'running') {
+        state.accelInput = 0;
+        state.steerInput = 0;
+        state.throttleCmd = 0;
+        return;
+      }
+
+      if (keys['KeyW']) accel = 1.0;
+      if (keys['KeyA']) steer = -100;
+      if (keys['KeyD']) steer = 100;
+
+      if (state.showTouchControls) {
+        if (touchInput.accel > 0) accel = Math.max(accel, touchInput.accel);
+        if (touchInput.steer !== 0) steer = touchInput.steer;
+      }
+
+      state.accelInput = accel;
+      state.steerInput = Math.max(-100, Math.min(100, steer));
+
+      const mode = DRIVE_MODES[state.modeCycleIdx];
+      const gear = GEARS[state.gearIndex];
+
+      if (state.handbrake) {
+        state.throttleCmd = 0;
+        if (state.accelInput > 0.12) {
+          state.hbAlertUntil = performance.now() + 1400;
+        }
+      } else if (gear === 'D') {
+        state.throttleCmd = Math.round(state.accelInput * mode.limit);
+      } else if (gear === 'R') {
+        state.throttleCmd = -Math.round(state.accelInput * mode.limit);
+      } else {
+        state.throttleCmd = 0;
+      }
+    }
+
+    let lastFrame = performance.now();
+
+    function updatePhysics(dt, now) {
+      if (state.stage === 'booting') {
+        const elapsed = now - state.bootStartMs;
+        if (elapsed >= 950 && elapsed <= 2650) {
+          const p = (elapsed - 950) / 1700;
+          const sweepVal = Math.sin(p * Math.PI);
+          state.rpm = sweepVal * 8.0;
+          state.speedKmh = sweepVal * 120.0;
+        } else {
+          state.rpm = 0;
+          state.speedKmh = 0;
+        }
+        return;
+      }
+
+      if (state.stage !== 'running') {
+        state.speedKmh = 0;
+        state.rpm = 0;
+        return;
+      }
+
+      if (state.bleConnected && state.hasBleTelemetry) {
+        state.speedKmh += (state.targetSpeedKmh - state.speedKmh) * Math.min(1, dt * 10);
+        state.rpm += (state.targetRpm - state.rpm) * Math.min(1, dt * 12);
+        state.tripKm += (state.speedKmh / 3600) * dt;
+        return;
+      }
+
+      const mode = DRIVE_MODES[state.modeCycleIdx];
+      const gear = GEARS[state.gearIndex];
+      const absThrottle = Math.abs(state.throttleCmd);
+
+      if (state.handbrake || gear === 'P' || gear === 'N') {
+        state.speedKmh = Math.max(0, state.speedKmh - 110 * dt);
+        state.rpm += (0 - state.rpm) * Math.min(1, dt * 10);
+        if (state.rpm < 0.02) state.rpm = 0;
+      } else if (absThrottle > 0) {
+        const maxSpd = gear === 'R' ? 40 : 120;
+        const targetSpd = (absThrottle / 100) * maxSpd;
+        const accelRate = (mode.limit / 100) * 52;
+        if (state.speedKmh < targetSpd) {
+          state.speedKmh = Math.min(targetSpd, state.speedKmh + accelRate * dt);
+        } else {
+          state.speedKmh = Math.max(targetSpd, state.speedKmh - 26 * dt);
+        }
+        const targetRpm = (absThrottle / 100) * 7.8;
+        state.rpm += (targetRpm - state.rpm) * Math.min(1, dt * 9);
+      } else {
+        state.speedKmh = Math.max(0, state.speedKmh - 24 * dt);
+        const coastRpm = (state.speedKmh / 120) * 3.5;
+        state.rpm += (coastRpm - state.rpm) * Math.min(1, dt * 8);
+        if (state.speedKmh < 0.2 && state.rpm < 0.03) {
+          state.speedKmh = 0;
+          state.rpm = 0;
+        }
+      }
+
+      state.tripKm += (state.speedKmh / 3600) * dt;
+    }
+
+    function renderCluster(now) {
+      const mode = DRIVE_MODES[state.modeCycleIdx];
+      const gear = GEARS[state.gearIndex];
+      const hl = getHeadlightMode();
+      const absPwm = Math.abs(state.throttleCmd);
+      const circ = 383.27;
+
+      const rpmC = Math.max(0, Math.min(8, state.rpm));
+      const rpmAng = -135 + (rpmC / 8) * 270;
+      document.getElementById('rpmNeedle').setAttribute('transform', `rotate(${rpmAng} 150 150)`);
+      document.getElementById('rpmArc').setAttribute('d', rpmC > 0.03 ? describeArc(150, 150, 133, -135, rpmAng) : '');
+      document.getElementById('rpmDigital').textContent = rpmC.toFixed(1);
+      document.getElementById('rpmVbatText').textContent = `${state.vbat.toFixed(1)}V`;
+
+      const batColor = state.batPct <= 20 ? '#ff2a3c' : (state.batPct <= 45 ? '#ffaa00' : '#00ff88');
+      const batRing = document.getElementById('batRing');
+      batRing.setAttribute('stroke-dashoffset', circ * (1 - state.batPct / 100));
+      batRing.setAttribute('stroke', batColor);
+      document.getElementById('batPctText').textContent = `${state.batPct}%`;
+      document.getElementById('batPctText').setAttribute('fill', batColor);
+
+      const spdC = Math.max(0, Math.min(120, state.speedKmh));
+      const spdAng = -135 + (spdC / 120) * 270;
+      document.getElementById('speedNeedle').setAttribute('transform', `rotate(${spdAng} 150 150)`);
+      document.getElementById('speedArc').setAttribute('d', spdC > 0.3 ? describeArc(150, 150, 133, -135, spdAng) : '');
+      document.getElementById('speedDigital').textContent = Math.round(spdC);
+
+      const pwmRing = document.getElementById('pwmRing');
+      pwmRing.setAttribute('stroke-dashoffset', circ * (1 - absPwm / 100));
+      pwmRing.setAttribute('stroke', mode.color);
+      const gmText = document.getElementById('speedGearModeText');
+      gmText.textContent = `${gear} • ${mode.name}`;
+      gmText.setAttribute('fill', mode.color);
+      document.getElementById('pwmBarSvg').setAttribute('width', (absPwm / 100) * 68);
+      document.getElementById('pwmBarSvg').setAttribute('fill', mode.color);
+      document.getElementById('pwmText').textContent = `PWM ${absPwm}%`;
+
+      const steerVal = Math.round(state.steerInput);
+      const steerLabelEl = document.getElementById('steerBarLabel');
+      const steerFillEl = document.getElementById('steerBarFill');
+      if (steerVal === 0) {
+        steerLabelEl.textContent = 'DIREÇÃO 0%';
+        steerFillEl.style.left = '50%';
+        steerFillEl.style.width = '0%';
+      } else if (steerVal > 0) {
+        steerLabelEl.textContent = `DIR +${steerVal}%`;
+        steerFillEl.style.left = '50%';
+        steerFillEl.style.width = `${steerVal / 2}%`;
+      } else {
+        steerLabelEl.textContent = `ESQ ${Math.abs(steerVal)}%`;
+        steerFillEl.style.left = `${50 - Math.abs(steerVal) / 2}%`;
+        steerFillEl.style.width = `${Math.abs(steerVal) / 2}%`;
+      }
+
+      GEARS.forEach((g, idx) => {
+        const el = document.getElementById(`gear${g}`);
+        const active = (idx === state.gearIndex);
+        if (active) {
+          const color = g === 'P' ? 'text-red-500' : (g === 'R' ? 'text-amber-400' : (g === 'N' ? 'text-emerald-400' : 'text-cyan-400'));
+          el.className = `${color} text-base sm:text-lg drop-shadow-[0_0_8px_currentColor]`;
+        } else {
+          el.className = 'text-slate-600';
+        }
+        const tcBtn = document.getElementById(`tcGear${g}`);
+        if (tcBtn) tcBtn.classList.toggle('active-cyan', active);
+      });
+
+      const pill = document.getElementById('driveModePill');
+      pill.textContent = `${mode.name} ${mode.limit}%`;
+      pill.className = `px-2 py-0.5 rounded-lg text-[10px] font-extrabold tracking-wider border ${mode.pillClass}`;
+
+      document.getElementById('hbAlertBanner').classList.toggle('hidden', now >= state.hbAlertUntil);
+
+      const check = state.bulbCheckActive;
+      const leftOn  = check || ((state.turnLeft || state.hazard) && state.blinkPhase);
+      const rightOn = check || ((state.turnRight || state.hazard) && state.blinkPhase);
+
+      document.getElementById('ttLeft').className      = `telltale ${leftOn ? 'active-green' : ''}`;
+      document.getElementById('ttRight').className     = `telltale ${rightOn ? 'active-green' : ''}`;
+      document.getElementById('ttHazard').className    = `telltale ${(check || (state.hazard && state.blinkPhase)) ? 'active-amber' : ''}`;
+      document.getElementById('ttLowBeam').className   = `telltale ${(check || hl === 'LOW') ? 'active-green' : ''}`;
+      document.getElementById('ttHighBeam').className  = `telltale ${(check || hl === 'HIGH') ? 'active-blue' : ''}`;
+      document.getElementById('ttHandbrake').className = `telltale font-digital font-black text-xs sm:text-sm leading-none ${(check || state.handbrake) ? 'active-red' : ''}`;
+
+      if (!check) {
+        const frontBar = document.getElementById('svgFrontBar');
+        const highBeams = document.getElementById('svgHighBeamBeams');
+        if (hl === 'HIGH') {
+          frontBar.setAttribute('fill', '#e0f2fe');
+          frontBar.setAttribute('filter', 'url(#lightGlow)');
+          highBeams.setAttribute('opacity', '1');
+        } else if (hl === 'LOW') {
+          frontBar.setAttribute('fill', '#cbd5e1');
+          frontBar.setAttribute('filter', 'url(#lightGlow)');
+          highBeams.setAttribute('opacity', '0');
+        } else {
+          frontBar.setAttribute('fill', '#475569');
+          frontBar.removeAttribute('filter');
+          highBeams.setAttribute('opacity', '0');
+        }
+      }
+
+      const tl = document.getElementById('svgTurnLeft');
+      const tr = document.getElementById('svgTurnRight');
+      tl.setAttribute('fill', leftOn ? '#ffaa00' : '#334155');
+      tr.setAttribute('fill', rightOn ? '#ffaa00' : '#334155');
+      if (leftOn) tl.setAttribute('filter', 'url(#lightGlow)'); else tl.removeAttribute('filter');
+      if (rightOn) tr.setAttribute('filter', 'url(#lightGlow)'); else tr.removeAttribute('filter');
+
+      const rearBar = document.getElementById('svgRearBar');
+      if (gear === 'R') {
+        rearBar.setAttribute('fill', '#f8fafc');
+        rearBar.setAttribute('opacity', '0.95');
+        rearBar.setAttribute('filter', 'url(#lightGlow)');
+      } else if (state.handbrake || check) {
+        rearBar.setAttribute('fill', '#ff2a3c');
+        rearBar.setAttribute('opacity', '1');
+        rearBar.setAttribute('filter', 'url(#lightGlow)');
+      } else {
+        rearBar.setAttribute('fill', '#334155');
+        rearBar.setAttribute('opacity', '0.35');
+        rearBar.removeAttribute('filter');
+      }
+
+      if (state.showTouchControls) {
+        document.getElementById('tcHeadlightLbl').textContent = hl === 'HIGH' ? 'ALTO' : (hl === 'LOW' ? 'BAIXO' : 'OFF');
+        document.getElementById('tcHeadlightBtn').classList.toggle('active-cyan', hl !== 'OFF');
+        document.getElementById('tcLeftBtn').classList.toggle('active-green', state.turnLeft);
+        document.getElementById('tcRightBtn').classList.toggle('active-green', state.turnRight);
+        document.getElementById('tcHazardBtn').classList.toggle('active-red', state.hazard);
+        document.getElementById('tcModeBtn').textContent = mode.name;
+        document.getElementById('tcHandbrakeBtn').classList.toggle('active-red', state.handbrake);
+      }
+    }
+
+    function mainLoop(now) {
+      const dt = Math.min(0.05, (now - lastFrame) / 1000);
+      lastFrame = now;
+      pollInputs();
+      updatePhysics(dt, now);
+      renderCluster(now);
+      requestAnimationFrame(mainLoop);
+    }
+
+    function updateClock() {
+      const d = new Date();
+      document.getElementById('clockHour').textContent = String(d.getHours()).padStart(2, '0');
+      document.getElementById('clockMin').textContent  = String(d.getMinutes()).padStart(2, '0');
+      const wd = WEEKDAYS_PT[d.getDay()];
+      const day = String(d.getDate()).padStart(2, '0');
+      const mon = MONTHS_PT[d.getMonth()];
+      document.getElementById('clockDateShort').textContent = `${wd} ${day} ${mon}`;
+    }
+
+    setInterval(updateClock, 1000);
+    setInterval(() => {
+      state.blinkPhase = !state.blinkPhase;
+      if (state.turnLeft || state.turnRight || state.hazard) {
+        playBlinkerTick(state.blinkPhase);
+      }
+    }, 400);
+
+    document.getElementById('btnSoundToggle').classList.add('active-cyan');
+    buildGaugeTicks();
+    updateClock();
+    fetchWeather(false);
+    setInterval(() => fetchWeather(false), 15 * 60 * 1000);
+    requestAnimationFrame(mainLoop);
+  </script>
+</body>
+</html>
