@@ -2,6 +2,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
@@ -41,12 +43,12 @@ class ClusterWebHost extends StatefulWidget {
 }
 
 class _ClusterWebHostState extends State<ClusterWebHost> {
-  // TROQUE "SEU_USUARIO" PELO SEU USUÁRIO DO GITHUB
   static const String _updateManifestUrl =
-      'https://github.com/SEU_USUARIO/cybertruck_cluster/releases/latest/download/version.json';
+      'https://github.com/pallovitor/cybertruck_cluster/releases/latest/download/version.json';
 
   static const MethodChannel _nativeChannel = MethodChannel('cybertruck/native');
 
+  // UUIDs Controle UART
   static final Guid _serviceUuid =
       Guid('6E400001-B5A3-F393-E0A9-E50E24DCCA9E');
   static final Guid _rxCharUuid =
@@ -54,16 +56,31 @@ class _ClusterWebHostState extends State<ClusterWebHost> {
   static final Guid _txCharUuid =
       Guid('6E400003-B5A3-F393-E0A9-E50E24DCCA9E');
 
+  // UUIDs Serviço BLE OTA
+  static final Guid _otaServiceUuid =
+      Guid('FB1E4001-54AE-4A28-9F74-DFCCB248601D');
+  static final Guid _otaCtrlCharUuid =
+      Guid('FB1E4002-54AE-4A28-9F74-DFCCB248601D');
+  static final Guid _otaDataCharUuid =
+      Guid('FB1E4003-54AE-4A28-9F74-DFCCB248601D');
+
   late final WebViewController _webCtrl;
   bool _pageReady = false;
 
   BluetoothDevice? _bleDevice;
   BluetoothCharacteristic? _rxChar;
+  BluetoothCharacteristic? _otaCtrlChar;
+  BluetoothCharacteristic? _otaDataChar;
+
   StreamSubscription<List<int>>? _txSub;
+  StreamSubscription<List<int>>? _otaCtrlSub;
   StreamSubscription<BluetoothConnectionState>? _connSub;
+
   bool _bleConnecting = false;
   bool _bleConnected = false;
   bool _bleWriting = false;
+  bool _espOtaInProgress = false;
+  Completer<String>? _otaCtrlCompleter;
 
   String? _pendingApkUrl;
   bool _isDownloadingUpdate = false;
@@ -100,6 +117,7 @@ class _ClusterWebHostState extends State<ClusterWebHost> {
   @override
   void dispose() {
     _txSub?.cancel();
+    _otaCtrlSub?.cancel();
     _connSub?.cancel();
     _bleDevice?.disconnect();
     super.dispose();
@@ -116,7 +134,13 @@ class _ClusterWebHostState extends State<ClusterWebHost> {
     );
   }
 
-  // --- VERIFICAÇÃO E DOWNLOAD DE ATUALIZAÇÃO (OTA) ---
+  void _notifyJsEspOta(int pct, String text, bool done, bool isError) {
+    _runJs(
+      'window.onNativeEspOtaProgress && window.onNativeEspOtaProgress($pct, ${jsonEncode(text)}, $done, $isError);',
+    );
+  }
+
+  // --- ATUALIZAÇÃO DO APP ANDROID (GITHUB RELEASES) ---
   Future<void> _checkForAppUpdate({bool silentIfLatest = false}) async {
     try {
       final localCode =
@@ -228,6 +252,104 @@ class _ClusterWebHostState extends State<ClusterWebHost> {
     }
   }
 
+  // --- ATUALIZAÇÃO DE FIRMWARE DO ESP32-C3 VIA BLUETOOTH BLE ---
+  Future<void> _startEsp32BleOta() async {
+    if (_espOtaInProgress) return;
+
+    if (!_bleConnected ||
+        _bleDevice == null ||
+        _otaCtrlChar == null ||
+        _otaDataChar == null) {
+      _runJs(
+        'showToast && showToast("Conecte ao Carrinho-BLE com suporte OTA primeiro!", true);',
+      );
+      return;
+    }
+
+    final picked = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['bin'],
+    );
+    if (picked == null || picked.files.single.path == null) return;
+
+    final file = File(picked.files.single.path!);
+    final bytes = await file.readAsBytes();
+    if (bytes.isEmpty) {
+      _runJs('showToast && showToast("Arquivo .bin vazio ou inválido.", true);');
+      return;
+    }
+
+    _espOtaInProgress = true;
+    _notifyJsEspOta(0, 'Preparando gravação (${(bytes.length / 1024).round()} KB)...', false, false);
+
+    try {
+      int negotiatedMtu = 23;
+      try {
+        negotiatedMtu = await _bleDevice!.requestMtu(512);
+      } catch (_) {}
+
+      final int chunkSize = max(20, min(480, negotiatedMtu - 5));
+
+      _otaCtrlCompleter = Completer<String>();
+      await _otaCtrlChar!.write(
+        utf8.encode('BEGIN:${bytes.length}'),
+        withoutResponse: false,
+      );
+
+      final beginResp = await _otaCtrlCompleter!.future
+          .timeout(const Duration(seconds: 12));
+      if (beginResp != 'READY') {
+        throw Exception('ESP32 recusou inicio OTA ($beginResp)');
+      }
+
+      int offset = 0;
+      int lastPct = -1;
+
+      while (offset < bytes.length) {
+        final int end = min(offset + chunkSize, bytes.length);
+        final chunk = bytes.sublist(offset, end);
+
+        await _otaDataChar!.write(chunk, withoutResponse: false);
+        offset = end;
+
+        final int pct = ((offset / bytes.length) * 100).round().clamp(0, 99);
+        if (pct != lastPct) {
+          lastPct = pct;
+          _notifyJsEspOta(
+            pct,
+            'Gravando no ESP32-C3... $pct% (${(offset / 1024).round()}/${(bytes.length / 1024).round()} KB)',
+            false,
+            false,
+          );
+        }
+      }
+
+      _notifyJsEspOta(99, 'Finalizando e validando memória flash...', false, false);
+      _otaCtrlCompleter = Completer<String>();
+      await _otaCtrlChar!.write(utf8.encode('END'), withoutResponse: false);
+
+      final endResp = await _otaCtrlCompleter!.future
+          .timeout(const Duration(seconds: 15));
+      if (endResp != 'OK') {
+        throw Exception('Falha na finalização OTA ($endResp)');
+      }
+
+      _espOtaInProgress = false;
+      _notifyJsEspOta(
+        100,
+        'Firmware gravado com sucesso! O ESP32-C3 está reiniciando...',
+        true,
+        false,
+      );
+    } catch (e) {
+      _espOtaInProgress = false;
+      try {
+        await _otaCtrlChar?.write(utf8.encode('ABORT'), withoutResponse: false);
+      } catch (_) {}
+      _notifyJsEspOta(0, 'Erro na gravação BLE OTA: $e', true, true);
+    }
+  }
+
   void _setupNativeGamepadBridge() {
     _nativeChannel.setMethodCallHandler((call) async {
       if (call.method == 'onGamepadKey') {
@@ -273,12 +395,18 @@ class _ClusterWebHostState extends State<ClusterWebHost> {
         _checkForAppUpdate(silentIfLatest: false);
       } else if (type == 'startAppUpdate') {
         _downloadAndInstallUpdate();
+      } else if (type == 'startEspBleOta') {
+        _startEsp32BleOta();
       }
     } catch (_) {}
   }
 
   Future<void> _writeBlePayload(String payload) async {
-    if (!_bleConnected || _rxChar == null || payload.isEmpty || _bleWriting) {
+    if (!_bleConnected ||
+        _rxChar == null ||
+        payload.isEmpty ||
+        _bleWriting ||
+        _espOtaInProgress) {
       return;
     }
     _bleWriting = true;
@@ -294,12 +422,16 @@ class _ClusterWebHostState extends State<ClusterWebHost> {
   Future<void> _disconnectBle() async {
     try {
       await _txSub?.cancel();
+      await _otaCtrlSub?.cancel();
       await _connSub?.cancel();
       await _bleDevice?.disconnect();
     } catch (_) {}
     _bleConnected = false;
     _bleConnecting = false;
+    _espOtaInProgress = false;
     _rxChar = null;
+    _otaCtrlChar = null;
+    _otaDataChar = null;
     _bleDevice = null;
     _notifyJsBleStatus(false, 'BLE desconectado.', false);
   }
@@ -380,7 +512,10 @@ class _ClusterWebHostState extends State<ClusterWebHost> {
       _connSub = _bleDevice!.connectionState.listen((state) {
         if (state == BluetoothConnectionState.disconnected) {
           _bleConnected = false;
+          _espOtaInProgress = false;
           _rxChar = null;
+          _otaCtrlChar = null;
+          _otaDataChar = null;
           _notifyJsBleStatus(
               false, 'BLE desconectado — modo Simulação ativo.', true);
         }
@@ -388,6 +523,9 @@ class _ClusterWebHostState extends State<ClusterWebHost> {
 
       final services = await _bleDevice!.discoverServices();
       _rxChar = null;
+      _otaCtrlChar = null;
+      _otaDataChar = null;
+
       for (final s in services) {
         if (s.uuid == _serviceUuid) {
           for (final c in s.characteristics) {
@@ -397,11 +535,29 @@ class _ClusterWebHostState extends State<ClusterWebHost> {
               await c.setNotifyValue(true);
               await _txSub?.cancel();
               _txSub = c.onValueReceived.listen((bytes) {
+                if (_espOtaInProgress) return;
                 final text = utf8.decode(bytes, allowMalformed: true).trim();
                 _runJs(
                   'window.onNativeBleTelemetry && window.onNativeBleTelemetry(${jsonEncode(text)});',
                 );
               });
+            }
+          }
+        } else if (s.uuid == _otaServiceUuid) {
+          for (final c in s.characteristics) {
+            if (c.uuid == _otaCtrlCharUuid) {
+              _otaCtrlChar = c;
+              await c.setNotifyValue(true);
+              await _otaCtrlSub?.cancel();
+              _otaCtrlSub = c.onValueReceived.listen((bytes) {
+                final resp = utf8.decode(bytes, allowMalformed: true).trim();
+                if (_otaCtrlCompleter != null &&
+                    !_otaCtrlCompleter!.isCompleted) {
+                  _otaCtrlCompleter!.complete(resp);
+                }
+              });
+            } else if (c.uuid == _otaDataCharUuid) {
+              _otaDataChar = c;
             }
           }
         }

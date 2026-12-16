@@ -259,9 +259,7 @@
 </head>
 <body class="p-1.5 sm:p-2 gap-1">
 
-  <!-- =========================================================================
-       POPUP OTA: NOVA ATUALIZAÇÃO DISPONÍVEL
-       ========================================================================= -->
+  <!-- POPUP OTA: NOVA ATUALIZAÇÃO DO APP ANDROID -->
   <div id="updateModal" class="hidden fixed inset-0 z-[80] bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
     <div class="bg-slate-950 border-2 border-cyan-400/80 rounded-3xl max-w-md w-full p-5 shadow-[0_0_45px_rgba(0,229,255,0.4)] text-center">
       <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/50 text-cyan-300 font-digital text-[11px] font-bold tracking-widest mb-2">
@@ -293,9 +291,32 @@
     </div>
   </div>
 
-  <!-- =========================================================================
-       STAGE 1: TELA PRETA DE CONEXÃO BLUETOOTH (ESTADO INICIAL)
-       ========================================================================= -->
+  <!-- POPUP BLE OTA: GRAVAÇÃO DE FIRMWARE NO ESP32-C3 -->
+  <div id="espOtaModal" class="hidden fixed inset-0 z-[85] bg-black/88 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="bg-slate-950 border-2 border-amber-400/80 rounded-3xl max-w-md w-full p-5 shadow-[0_0_45px_rgba(255,170,0,0.35)] text-center">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/50 text-amber-300 font-digital text-[11px] font-bold tracking-widest mb-2">
+        <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+        BLUETOOTH BLE OTA • ESP32-C3
+      </div>
+      <h2 class="font-digital text-lg sm:text-xl font-black text-white tracking-wider">
+        GRAVANDO FIRMWARE
+      </h2>
+      <p class="text-[11px] text-slate-400 mt-1 mb-4">
+        Mantenha o celular perto do carrinho e não desligue a bateria.
+      </p>
+
+      <div class="w-full h-3.5 bg-slate-900 border border-amber-500/40 rounded-full overflow-hidden mb-2">
+        <div id="espOtaBar" class="h-full bg-gradient-to-r from-amber-400 to-emerald-400 transition-all duration-150" style="width: 0%;"></div>
+      </div>
+      <div id="espOtaText" class="font-digital text-xs text-amber-200 mb-4">Iniciando...</div>
+
+      <button id="espOtaCloseBtn" onclick="closeEspOtaModal()" class="hidden tool-btn px-5 py-2 rounded-xl text-xs font-bold text-white border-cyan-400/60">
+        FECHAR
+      </button>
+    </div>
+  </div>
+
+  <!-- STAGE 1: TELA PRETA DE CONEXÃO BLUETOOTH -->
   <div id="stage1Screen" class="fixed inset-0 z-[55] bg-black flex flex-col items-center justify-center p-4 text-center transition-opacity duration-500">
     <svg viewBox="0 0 360 110" class="w-56 sm:w-72 mb-3 opacity-90 drop-shadow-[0_0_18px_rgba(0,229,255,0.45)]">
       <polygon points="180,10 60,52 300,52" fill="none" stroke="#00e5ff" stroke-width="2.2" stroke-linejoin="round"/>
@@ -326,9 +347,7 @@
     </div>
   </div>
 
-  <!-- =========================================================================
-       STAGE 2: TELA DE IGNIÇÃO PUSH-BUTTON (START / STOP)
-       ========================================================================= -->
+  <!-- STAGE 2: TELA DE IGNIÇÃO PUSH-BUTTON -->
   <div id="stage2Screen" class="hidden fixed inset-0 z-[54] bg-gradient-to-b from-[#04070e] via-black to-[#04070e] flex flex-col items-center justify-center p-4 text-center transition-opacity duration-500">
     <div id="stage2Badge" class="mb-4 flex items-center gap-2 px-4 py-1 rounded-full bg-slate-900/90 border border-emerald-500/50 text-emerald-300 font-digital text-xs font-bold tracking-widest">
       <span class="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#00ff88]"></span>
@@ -356,13 +375,10 @@
     </button>
   </div>
 
-  <!-- Toast de notificações -->
   <div id="toast" class="toast-pos fixed left-1/2 -translate-x-1/2 z-[60] px-4 py-2 rounded-xl bg-slate-950/95 border border-cyan-400/60 text-cyan-100 text-xs sm:text-sm font-bold shadow-2xl opacity-0 pointer-events-none transition-opacity duration-200 whitespace-nowrap"></div>
-
-  <!-- Backdrop da Gaveta Superior -->
   <div id="drawerBackdrop" onclick="closeDrawer()" class="hidden fixed inset-0 z-40 bg-black/60 backdrop-blur-[2px] transition-opacity"></div>
 
-  <!-- GAVETA SUPERIOR DESLIZANTE (PULL-DOWN) -->
+  <!-- GAVETA SUPERIOR DESLIZANTE -->
   <aside id="topDrawer" class="top-drawer fixed top-0 inset-x-0 z-50 px-3 sm:px-5 pt-3 pb-3 rounded-b-3xl">
     <div class="max-w-5xl mx-auto flex flex-col gap-2.5">
       <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -392,6 +408,9 @@
         <button id="btnBle" onclick="handleConnectBleClick()" class="tool-btn px-3.5 py-1.5 rounded-xl font-bold text-cyan-300 border-cyan-400/50">
           Conectar BLE
         </button>
+        <button onclick="triggerEspBleOta()" class="tool-btn px-3.5 py-1.5 rounded-xl font-bold text-amber-300 border-amber-400/50">
+          Firmware ESP (BLE)
+        </button>
         <button id="btnTouchToggle" onclick="toggleOnScreenControls()" class="tool-btn px-3.5 py-1.5 rounded-xl font-semibold text-slate-200">
           Controles na Tela
         </button>
@@ -418,14 +437,11 @@
     </div>
   </aside>
 
-  <!-- Aviso de orientação -->
   <div class="portrait-hint hidden items-center justify-center bg-amber-500/15 border border-amber-400/40 text-amber-200 text-[11px] py-1 px-3 rounded-xl">
     Gire o celular para a horizontal (paisagem) para a experiência completa do painel.
   </div>
 
-  <!-- =========================================================================
-       SHELL PRINCIPAL DO CLUSTER
-       ========================================================================= -->
+  <!-- SHELL PRINCIPAL DO CLUSTER -->
   <main id="clusterMain" class="cluster-shell flex-1 min-h-0 w-full flex flex-col justify-between px-2.5 sm:px-4 pb-2 pt-1.5 relative overflow-hidden gap-1">
 
     <button id="pullHandle" onclick="openDrawer()" aria-label="Abrir menu superior"
@@ -433,7 +449,6 @@
       <div class="w-16 h-1 rounded-full bg-slate-400/35 group-hover:bg-cyan-400/80 transition-colors shadow-[0_0_8px_rgba(0,229,255,0.25)]"></div>
     </button>
 
-    <!-- LINHA 1 DO CLUSTER: RELÓGIO VERTICAL | LUZES-ESPIA | CLIMA REAL -->
     <section id="topHeaderRow" class="shrink-0 grid grid-cols-12 items-start gap-2 pt-2">
       <div id="clockWrap" class="col-span-4 anim-fade pre-boot flex justify-start pl-1 z-10">
         <div id="clockCard" class="inline-flex flex-col items-center bg-slate-950/70 border border-cyan-500/20 rounded-2xl px-3.5 py-1.5 shadow-lg">
@@ -498,7 +513,6 @@
       </div>
     </section>
 
-    <!-- LINHA 2 DO CLUSTER: RPM (ESQ) | CYBERTRUCK + DIREÇÃO + CÂMBIO (CENTRO) | VELOCÍMETRO (DIR) -->
     <section class="flex-1 min-h-0 grid grid-cols-12 items-center gap-1 sm:gap-2">
 
       <div id="rpmGaugeWrap" class="col-span-4 h-full min-h-0 anim-gauge-left pre-boot flex items-center justify-center relative">
@@ -541,7 +555,7 @@
             <path d="M126 156 L120 165 H125 L123 172 L130 162 H125 Z" fill="#00ff88"/>
             <text id="batPctText" x="154" y="168" text-anchor="middle" fill="#00ff88" class="font-digital" font-size="14" font-weight="800">80%</text>
           </g>
-          <text id="rpmVbatText" x="150" y="191" text-anchor="middle" fill="#00e5ff" class="font-digital" font-size="10.5" font-weight="800" letter-spacing="1">7.4V</text>
+          <text id="rpmVbatText" x="150" y="191" text-anchor="middle" fill="#00e5ff" class="font-digital" font-size="10.5" font-weight="800" letter-spacing="1">4.0V</text>
         </svg>
       </div>
 
@@ -659,7 +673,6 @@
       </div>
     </section>
 
-    <!-- FAIXA INFERIOR ENCAIXADA: CONTROLES NA TELA -->
     <section id="onScreenControls" class="hidden shrink-0 w-full flex items-center justify-between gap-2 pt-1 border-t border-cyan-500/20">
       <div class="bg-slate-950/90 border border-cyan-500/40 rounded-xl px-2.5 py-1.5 flex items-center gap-2.5 flex-1 max-w-[48%]">
         <div class="grid grid-cols-2 gap-1 text-[10px] font-bold shrink-0">
@@ -836,7 +849,49 @@
     }
 
     /* =========================================================================
-       POPUP DE ATUALIZAÇÃO OTA
+       POPUP BLE OTA ESP32-C3
+       ========================================================================= */
+    function triggerEspBleOta() {
+      closeDrawer();
+      if (!state.bleConnected) {
+        showToast('Conecte ao Carrinho-BLE antes de gravar firmware.', true);
+        return;
+      }
+      if (!sendToFlutter({ type: 'startEspBleOta' })) {
+        showToast('Disponível apenas no APK Android.', true);
+      }
+    }
+
+    window.onNativeEspOtaProgress = function(pct, text, done, isError) {
+      const modal = document.getElementById('espOtaModal');
+      const bar = document.getElementById('espOtaBar');
+      const txt = document.getElementById('espOtaText');
+      const closeBtn = document.getElementById('espOtaCloseBtn');
+
+      modal.classList.remove('hidden');
+      bar.style.width = Math.max(0, Math.min(100, pct)) + '%';
+      txt.textContent = text || '';
+
+      if (isError) {
+        bar.className = 'h-full bg-red-500 transition-all duration-150';
+        txt.className = 'font-digital text-xs text-red-400 mb-4';
+      } else if (done) {
+        bar.className = 'h-full bg-emerald-400 transition-all duration-150';
+        txt.className = 'font-digital text-xs text-emerald-300 mb-4';
+      } else {
+        bar.className = 'h-full bg-gradient-to-r from-amber-400 to-emerald-400 transition-all duration-150';
+        txt.className = 'font-digital text-xs text-amber-200 mb-4';
+      }
+
+      closeBtn.classList.toggle('hidden', !done);
+    };
+
+    function closeEspOtaModal() {
+      document.getElementById('espOtaModal').classList.add('hidden');
+    }
+
+    /* =========================================================================
+       POPUP DE ATUALIZAÇÃO DO APP ANDROID
        ========================================================================= */
     window.onNativeUpdateAvailable = function(versionName, notes) {
       document.getElementById('updVersionTag').textContent = 'v' + versionName;
@@ -907,7 +962,7 @@
       targetSpeedKmh: 0,
       rpm: 0.0,
       targetRpm: 0.0,
-      vbat: 7.4,
+      vbat: 4.0,
       batPct: 80,
       tripKm: 0.0,
       hasBleTelemetry: false,
