@@ -767,8 +767,8 @@
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs mb-4">
         <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-2.5 space-y-1.5">
           <div class="flex justify-between"><span class="text-slate-400">Ignição (START / STOP)</span><b class="text-cyan-300">OPTIONS / Enter</b></div>
-          <div class="flex justify-between"><span class="text-slate-400">Acelerador progressivo</span><b class="text-emerald-400">R2 / Tecla W</b></div>
-          <div class="flex justify-between"><span class="text-slate-400">Ré (Toggle: engata/volta)</span><b class="text-amber-300">L2 / Tecla R</b></div>
+          <div class="flex justify-between"><span class="text-slate-400">Acelerar (Frente)</span><b class="text-emerald-400">R2 / Tecla W</b></div>
+          <div class="flex justify-between"><span class="text-slate-400">Ré (Acelerar para trás)</span><b class="text-amber-300">L2 / Tecla S ou R</b></div>
           <div class="flex justify-between"><span class="text-slate-400">Direção (Esq/Dir)</span><b class="text-cyan-300">Analógico Dir. (R3) / A-D</b></div>
           <div class="flex justify-between"><span class="text-slate-400">Câmbio (P-R-N-D)</span><b class="text-white">Setas ↑ ↓ / ArrowUp-Down</b></div>
           <div class="flex justify-between"><span class="text-slate-400">Freio de Mão</span><b class="text-red-400">O (Bolinha) / Espaço</b></div>
@@ -942,6 +942,7 @@
       bulbCheckActive: false,
 
       accelInput: 0,
+      reverseInput: 0,
       steerInput: 0,
 
       gearIndex: 0,
@@ -982,7 +983,6 @@
 
     const keys = {};
     let prevGpButtons = [];
-    let prevL2Pressed = false;
     const touchInput = { accel: 0, steer: 0 };
     const nativeGp = {
       active: false,
@@ -991,11 +991,10 @@
       l2: 0,
       rx: 0,
       digitalR2: false,
-      prevL2: false,
+      digitalL2: false,
       prevHatY: 0,
       downKeys: {}
     };
-    let lastRevToggleMs = 0;
     let lastGearShiftMs = 0;
     let audioCtx = null;
 
@@ -1303,9 +1302,10 @@
       if (enabled) {
         state.gamepadConnected = false;
         prevGpButtons = [];
-        prevL2Pressed = false;
         nativeGp.r2 = 0;
+        nativeGp.l2 = 0;
         nativeGp.digitalR2 = false;
+        nativeGp.digitalL2 = false;
         nativeGp.rx = 0;
         updateGamepadBadge('Desconectado (Modo Tela)', false);
         showToast('Controles na tela ativos — Gamepad desativado');
@@ -1556,24 +1556,6 @@
       state.gearIndex = Math.max(0, Math.min(GEARS.length - 1, idx));
     }
 
-    function toggleReverseGear() {
-      const now = performance.now();
-      if (now - lastRevToggleMs < 220) return;
-      lastRevToggleMs = now;
-
-      if (state.gearIndex !== 1) {
-        state.prevGearBeforeRev = state.gearIndex;
-        state.gearIndex = 1;
-        showToast('RÉ engatada (R)');
-      } else {
-        const restore = (state.prevGearBeforeRev !== 1 && state.prevGearBeforeRev >= 0 && state.prevGearBeforeRev <= 3)
-          ? state.prevGearBeforeRev
-          : 3;
-        state.gearIndex = restore;
-        showToast(`Câmbio restaurado: ${GEARS[state.gearIndex]}`);
-      }
-    }
-
     function cycleDriveMode() {
       state.modeCycleIdx = (state.modeCycleIdx + 1) % DRIVE_MODES.length;
       const m = DRIVE_MODES[state.modeCycleIdx];
@@ -1739,7 +1721,7 @@
         if (hl === 'HIGH') flags |= 8;
         if (state.hazard) flags |= 16;
         if (state.handbrake) flags |= 32;
-        if (gear === 'R') flags |= 64;
+        if (gear === 'R' || state.throttleCmd < 0) flags |= 64;
 
         payload = `C:${state.throttleCmd},${Math.round(state.steerInput)},${mode.id},${flags}\n`;
       }
@@ -1794,6 +1776,8 @@
 
       if (keyCode === 105) {
         nativeGp.digitalR2 = !!down;
+      } else if (keyCode === 104) {
+        nativeGp.digitalL2 = !!down;
       }
 
       if (state.showTouchControls || !down) return;
@@ -1814,7 +1798,6 @@
       else if (keyCode === 96) cycleDriveMode();
       else if (keyCode === 19) shiftGear(1);
       else if (keyCode === 20) shiftGear(-1);
-      else if (keyCode === 104) toggleReverseGear();
     };
 
     window.onNativeGamepadMotion = function(rx, l2, r2, hatY, name) {
@@ -1824,18 +1807,12 @@
       nativeGp.r2 = r2 || 0;
 
       const r2Display = Math.max(nativeGp.r2, nativeGp.digitalR2 ? 1 : 0);
+      const l2Display = Math.max(nativeGp.l2, nativeGp.digitalL2 ? 1 : 0);
       document.getElementById('liveR2').textContent = `${Math.round(r2Display * 100)}%`;
-      document.getElementById('liveL2').textContent = `${Math.round(nativeGp.l2 * 100)}%`;
+      document.getElementById('liveL2').textContent = `${Math.round(l2Display * 100)}%`;
       document.getElementById('liveR3X').textContent = `${Math.round(nativeGp.rx * 100)}%`;
 
       if (state.showTouchControls || state.stage !== 'running') return;
-
-      if (nativeGp.l2 > 0.55 && !nativeGp.prevL2) {
-        nativeGp.prevL2 = true;
-        toggleReverseGear();
-      } else if (nativeGp.l2 < 0.20) {
-        nativeGp.prevL2 = false;
-      }
 
       const hDir = hatY < -0.5 ? -1 : (hatY > 0.5 ? 1 : 0);
       if (hDir !== 0 && nativeGp.prevHatY === 0) {
@@ -1865,7 +1842,6 @@
       if (e.code === 'KeyM') cycleDriveMode();
       if (e.code === 'ArrowUp') { e.preventDefault(); shiftGear(1); }
       if (e.code === 'ArrowDown') { e.preventDefault(); shiftGear(-1); }
-      if (e.code === 'KeyR' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') toggleReverseGear();
     });
     window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 
@@ -1884,11 +1860,13 @@
     touchAccelSlider.addEventListener('touchend', resetTouchAccel);
 
     function pollInputs() {
-      let accel = 0, steer = 0;
+      let accel = 0, rev = 0, steer = 0;
 
       if (!state.showTouchControls && nativeGp.active) {
         const effR2 = Math.max(nativeGp.r2, nativeGp.digitalR2 ? 1.0 : 0.0);
+        const effL2 = Math.max(nativeGp.l2, nativeGp.digitalL2 ? 1.0 : 0.0);
         if (effR2 > 0.03) accel = effR2;
+        if (effL2 > 0.03) rev = effL2;
         if (Math.abs(nativeGp.rx) > 0.10) steer = Math.round(nativeGp.rx * 100);
       }
 
@@ -1924,14 +1902,8 @@
 
           if (state.stage === 'running') {
             if (r2Raw > 0.03) accel = r2Raw;
+            if (l2Raw > 0.03) rev = l2Raw;
             if (Math.abs(r3x) > 0.10) steer = Math.round(r3x * 100);
-
-            if (l2Raw > 0.55 && !prevL2Pressed) {
-              prevL2Pressed = true;
-              toggleReverseGear();
-            } else if (l2Raw < 0.20) {
-              prevL2Pressed = false;
-            }
           }
 
           const pressedList = [];
@@ -1963,12 +1935,14 @@
 
       if (state.stage !== 'running') {
         state.accelInput = 0;
+        state.reverseInput = 0;
         state.steerInput = 0;
         state.throttleCmd = 0;
         return;
       }
 
       if (keys['KeyW']) accel = 1.0;
+      if (keys['KeyS'] || keys['KeyR'] || keys['ShiftLeft'] || keys['ShiftRight']) rev = 1.0;
       if (keys['KeyA']) steer = -100;
       if (keys['KeyD']) steer = 100;
 
@@ -1978,22 +1952,36 @@
       }
 
       state.accelInput = accel;
+      state.reverseInput = rev;
       state.steerInput = Math.max(-100, Math.min(100, steer));
 
       const mode = DRIVE_MODES[state.modeCycleIdx];
-      const gear = GEARS[state.gearIndex];
 
       if (state.handbrake) {
         state.throttleCmd = 0;
-        if (state.accelInput > 0.12) {
+        if (state.accelInput > 0.12 || state.reverseInput > 0.12) {
           state.hbAlertUntil = performance.now() + 1400;
         }
-      } else if (gear === 'D') {
+        return;
+      }
+
+      // R2 acelera para frente (D) e L2 acelera na ré (R) diretamente
+      if (state.reverseInput > 0.03 && state.accelInput <= 0.03) {
+        if (state.gearIndex !== 1) {
+          state.prevGearBeforeRev = (state.gearIndex === 3) ? 3 : state.prevGearBeforeRev;
+          state.gearIndex = 1;
+        }
+        state.throttleCmd = -Math.round(state.reverseInput * mode.limit);
+      } else if (state.accelInput > 0.03) {
+        if (state.gearIndex === 1 || state.gearIndex === 0 || state.gearIndex === 2) {
+          state.gearIndex = 3;
+        }
         state.throttleCmd = Math.round(state.accelInput * mode.limit);
-      } else if (gear === 'R') {
-        state.throttleCmd = -Math.round(state.accelInput * mode.limit);
       } else {
         state.throttleCmd = 0;
+        if (state.gearIndex === 1) {
+          state.gearIndex = 3;
+        }
       }
     }
 
@@ -2169,7 +2157,7 @@
       if (rightOn) tr.setAttribute('filter', 'url(#lightGlow)'); else tr.removeAttribute('filter');
 
       const rearBar = document.getElementById('svgRearBar');
-      if (gear === 'R') {
+      if (gear === 'R' || state.throttleCmd < 0) {
         rearBar.setAttribute('fill', '#f8fafc');
         rearBar.setAttribute('opacity', '0.95');
         rearBar.setAttribute('filter', 'url(#lightGlow)');

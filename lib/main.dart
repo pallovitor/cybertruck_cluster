@@ -3,7 +3,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
@@ -45,6 +44,8 @@ class ClusterWebHost extends StatefulWidget {
 class _ClusterWebHostState extends State<ClusterWebHost> {
   static const String _updateManifestUrl =
       'https://github.com/pallovitor/cybertruck_cluster/releases/latest/download/version.json';
+  static const String _defaultFirmwareUrl =
+      'https://github.com/pallovitor/cybertruck_cluster/releases/latest/download/firmware_esp32c3.bin';
 
   static const MethodChannel _nativeChannel = MethodChannel('cybertruck/native');
 
@@ -161,7 +162,8 @@ class _ClusterWebHostState extends State<ClusterWebHost> {
         return;
       }
 
-      final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+      final data =
+          jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
       final int remoteCode = (data['versionCode'] as num?)?.toInt() ?? 0;
       final String versionName = data['versionName']?.toString() ?? 'Nova';
       final String notes =
@@ -223,7 +225,8 @@ class _ClusterWebHostState extends State<ClusterWebHost> {
         sink.add(chunk);
         receivedBytes += chunk.length;
         if (totalBytes > 0) {
-          final pct = ((receivedBytes / totalBytes) * 100).round().clamp(0, 100);
+          final pct =
+              ((receivedBytes / totalBytes) * 100).round().clamp(0, 100);
           if (pct != lastReportedPct) {
             lastReportedPct = pct;
             _runJs(
@@ -252,7 +255,7 @@ class _ClusterWebHostState extends State<ClusterWebHost> {
     }
   }
 
-  // --- ATUALIZAÇÃO DE FIRMWARE DO ESP32-C3 VIA BLUETOOTH BLE ---
+  // --- ATUALIZAÇÃO DE FIRMWARE DO ESP32-C3 (BAIXA DO GITHUB + GRAVA VIA BLE) ---
   Future<void> _startEsp32BleOta() async {
     if (_espOtaInProgress) return;
 
@@ -266,23 +269,65 @@ class _ClusterWebHostState extends State<ClusterWebHost> {
       return;
     }
 
-    final picked = await FilePicker.platform.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: ['bin'],
-    );
-    if (picked == null || picked.files.single.path == null) return;
-
-    final file = File(picked.files.single.path!);
-    final bytes = await file.readAsBytes();
-    if (bytes.isEmpty) {
-      _runJs('showToast && showToast("Arquivo .bin vazio ou inválido.", true);');
-      return;
-    }
-
     _espOtaInProgress = true;
-    _notifyJsEspOta(0, 'Preparando gravação (${(bytes.length / 1024).round()} KB)...', false, false);
+    bool otaStartedOnEsp = false;
+    _notifyJsEspOta(0, 'Buscando firmware no GitHub...', false, false);
 
     try {
+      String firmwareUrl = _defaultFirmwareUrl;
+      String versionLabel = '';
+
+      // 1. Consulta o version.json para pegar a URL e a versão mais recente
+      try {
+        final manifestUri = Uri.parse(
+          '$_updateManifestUrl?t=${DateTime.now().millisecondsSinceEpoch}',
+        );
+        final manifestRes =
+            await http.get(manifestUri).timeout(const Duration(seconds: 8));
+        if (manifestRes.statusCode == 200) {
+          final data = jsonDecode(utf8.decode(manifestRes.bodyBytes))
+              as Map<String, dynamic>;
+          final remoteFwUrl = data['firmwareUrl']?.toString() ?? '';
+          final remoteVer = data['versionName']?.toString() ?? '';
+          if (remoteFwUrl.isNotEmpty) firmwareUrl = remoteFwUrl;
+          if (remoteVer.isNotEmpty) versionLabel = ' v$remoteVer';
+        }
+      } catch (_) {}
+
+      // 2. Baixa o arquivo .bin da Release do GitHub
+      _notifyJsEspOta(
+        2,
+        'Baixando firmware$versionLabel do GitHub...',
+        false,
+        false,
+      );
+
+      final sep = firmwareUrl.contains('?') ? '&' : '?';
+      final fwUri = Uri.parse(
+        '$firmwareUrl${sep}t=${DateTime.now().millisecondsSinceEpoch}',
+      );
+      final fwRes = await http.get(fwUri).timeout(const Duration(seconds: 30));
+
+      if (fwRes.statusCode != 200) {
+        throw Exception(
+          'Firmware não encontrado na Release (HTTP ${fwRes.statusCode}). Exporte o .ino.bin e rode publicar_atualizacao.ps1.',
+        );
+      }
+
+      final bytes = fwRes.bodyBytes;
+      // 0xE9 é o byte mágico padrão de imagens de aplicativo ESP32/ESP32-C3
+      if (bytes.length < 1024 || bytes[0] != 0xE9) {
+        throw Exception('O arquivo baixado não é um firmware ESP32-C3 válido.');
+      }
+
+      _notifyJsEspOta(
+        5,
+        'Download concluído (${(bytes.length / 1024).round()} KB). Iniciando BLE OTA...',
+        false,
+        false,
+      );
+
+      // 3. Negocia MTU alto para acelerar a gravação via Bluetooth
       int negotiatedMtu = 23;
       try {
         negotiatedMtu = await _bleDevice!.requestMtu(512);
@@ -290,6 +335,7 @@ class _ClusterWebHostState extends State<ClusterWebHost> {
 
       final int chunkSize = max(20, min(480, negotiatedMtu - 5));
 
+      // 4. Envia comando BEGIN:<tamanho> ao ESP32-C3
       _otaCtrlCompleter = Completer<String>();
       await _otaCtrlChar!.write(
         utf8.encode('BEGIN:${bytes.length}'),
@@ -299,11 +345,13 @@ class _ClusterWebHostState extends State<ClusterWebHost> {
       final beginResp = await _otaCtrlCompleter!.future
           .timeout(const Duration(seconds: 12));
       if (beginResp != 'READY') {
-        throw Exception('ESP32 recusou inicio OTA ($beginResp)');
+        throw Exception('ESP32 recusou início OTA ($beginResp)');
       }
+      otaStartedOnEsp = true;
 
+      // 5. Envia os blocos binários confirmados
       int offset = 0;
-      int lastPct = -1;
+      int lastPct = 5;
 
       while (offset < bytes.length) {
         final int end = min(offset + chunkSize, bytes.length);
@@ -312,7 +360,8 @@ class _ClusterWebHostState extends State<ClusterWebHost> {
         await _otaDataChar!.write(chunk, withoutResponse: false);
         offset = end;
 
-        final int pct = ((offset / bytes.length) * 100).round().clamp(0, 99);
+        final int pct =
+            (5 + ((offset / bytes.length) * 94)).round().clamp(5, 99);
         if (pct != lastPct) {
           lastPct = pct;
           _notifyJsEspOta(
@@ -324,7 +373,13 @@ class _ClusterWebHostState extends State<ClusterWebHost> {
         }
       }
 
-      _notifyJsEspOta(99, 'Finalizando e validando memória flash...', false, false);
+      // 6. Finaliza e valida na flash do ESP32-C3
+      _notifyJsEspOta(
+        99,
+        'Finalizando e validando memória flash...',
+        false,
+        false,
+      );
       _otaCtrlCompleter = Completer<String>();
       await _otaCtrlChar!.write(utf8.encode('END'), withoutResponse: false);
 
@@ -337,16 +392,21 @@ class _ClusterWebHostState extends State<ClusterWebHost> {
       _espOtaInProgress = false;
       _notifyJsEspOta(
         100,
-        'Firmware gravado com sucesso! O ESP32-C3 está reiniciando...',
+        'Firmware$versionLabel gravado com sucesso! O ESP32-C3 está reiniciando...',
         true,
         false,
       );
     } catch (e) {
       _espOtaInProgress = false;
-      try {
-        await _otaCtrlChar?.write(utf8.encode('ABORT'), withoutResponse: false);
-      } catch (_) {}
-      _notifyJsEspOta(0, 'Erro na gravação BLE OTA: $e', true, true);
+      if (otaStartedOnEsp) {
+        try {
+          await _otaCtrlChar?.write(
+            utf8.encode('ABORT'),
+            withoutResponse: false,
+          );
+        } catch (_) {}
+      }
+      _notifyJsEspOta(0, 'Erro BLE OTA: $e', true, true);
     }
   }
 
