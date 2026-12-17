@@ -769,7 +769,7 @@
           <div class="flex justify-between"><span class="text-slate-400">Ignição (START / STOP)</span><b class="text-cyan-300">OPTIONS / Enter</b></div>
           <div class="flex justify-between"><span class="text-slate-400">Acelerar (Frente)</span><b class="text-emerald-400">R2 / Tecla W</b></div>
           <div class="flex justify-between"><span class="text-slate-400">Ré (Acelerar para trás)</span><b class="text-amber-300">L2 / Tecla S ou R</b></div>
-          <div class="flex justify-between"><span class="text-slate-400">Direção (Esq/Dir)</span><b class="text-cyan-300">Analógico Dir. (R3) / A-D</b></div>
+          <div class="flex justify-between"><span class="text-slate-400">Direção (Esq/Dir)</span><b class="text-cyan-300">Analógico Esq. (L3) / A-D</b></div>
           <div class="flex justify-between"><span class="text-slate-400">Câmbio (P-R-N-D)</span><b class="text-white">Setas ↑ ↓ / ArrowUp-Down</b></div>
           <div class="flex justify-between"><span class="text-slate-400">Freio de Mão</span><b class="text-red-400">O (Bolinha) / Espaço</b></div>
         </div>
@@ -790,7 +790,7 @@
         <div class="grid grid-cols-3 gap-2 font-digital text-[11px]">
           <div class="bg-slate-950 rounded-lg p-2">R2: <b id="liveR2" class="text-emerald-400">0%</b></div>
           <div class="bg-slate-950 rounded-lg p-2">L2: <b id="liveL2" class="text-amber-400">0%</b></div>
-          <div class="bg-slate-950 rounded-lg p-2">R3 X: <b id="liveR3X" class="text-cyan-300">0%</b></div>
+          <div class="bg-slate-950 rounded-lg p-2">L3 X: <b id="liveL3X" class="text-cyan-300">0%</b></div>
         </div>
         <div class="mt-2 text-[11px] text-slate-300">
           Botões pressionados: <b id="liveBtns" class="text-cyan-300 font-digital">nenhum</b>
@@ -989,7 +989,7 @@
       name: '',
       r2: 0,
       l2: 0,
-      rx: 0,
+      lx: 0,
       digitalR2: false,
       digitalL2: false,
       prevHatY: 0,
@@ -1306,7 +1306,7 @@
         nativeGp.l2 = 0;
         nativeGp.digitalR2 = false;
         nativeGp.digitalL2 = false;
-        nativeGp.rx = 0;
+        nativeGp.lx = 0;
         updateGamepadBadge('Desconectado (Modo Tela)', false);
         showToast('Controles na tela ativos — Gamepad desativado');
       } else {
@@ -1800,9 +1800,9 @@
       else if (keyCode === 20) shiftGear(-1);
     };
 
-    window.onNativeGamepadMotion = function(rx, l2, r2, hatY, name) {
+    window.onNativeGamepadMotion = function(lx, l2, r2, hatY, name) {
       markNativeGamepadDetected(name);
-      nativeGp.rx = rx || 0;
+      nativeGp.lx = lx || 0;
       nativeGp.l2 = l2 || 0;
       nativeGp.r2 = r2 || 0;
 
@@ -1810,7 +1810,7 @@
       const l2Display = Math.max(nativeGp.l2, nativeGp.digitalL2 ? 1 : 0);
       document.getElementById('liveR2').textContent = `${Math.round(r2Display * 100)}%`;
       document.getElementById('liveL2').textContent = `${Math.round(l2Display * 100)}%`;
-      document.getElementById('liveR3X').textContent = `${Math.round(nativeGp.rx * 100)}%`;
+      document.getElementById('liveL3X').textContent = `${Math.round(nativeGp.lx * 100)}%`;
 
       if (state.showTouchControls || state.stage !== 'running') return;
 
@@ -1867,7 +1867,7 @@
         const effL2 = Math.max(nativeGp.l2, nativeGp.digitalL2 ? 1.0 : 0.0);
         if (effR2 > 0.03) accel = effR2;
         if (effL2 > 0.03) rev = effL2;
-        if (Math.abs(nativeGp.rx) > 0.10) steer = Math.round(nativeGp.rx * 100);
+        if (Math.abs(nativeGp.lx) > 0.08) steer = Math.round(nativeGp.lx * 100);
       }
 
       if (!state.showTouchControls && !nativeGp.active) {
@@ -1898,12 +1898,12 @@
 
           const r2Raw = gp.buttons[7] ? gp.buttons[7].value : 0;
           const l2Raw = gp.buttons[6] ? gp.buttons[6].value : 0;
-          const r3x   = gp.axes[2] !== undefined ? gp.axes[2] : 0;
+          const l3x   = gp.axes[0] !== undefined ? gp.axes[0] : 0;
 
           if (state.stage === 'running') {
             if (r2Raw > 0.03) accel = r2Raw;
             if (l2Raw > 0.03) rev = l2Raw;
-            if (Math.abs(r3x) > 0.10) steer = Math.round(r3x * 100);
+            if (Math.abs(l3x) > 0.08) steer = Math.round(l3x * 100);
           }
 
           const pressedList = [];
@@ -1925,7 +1925,7 @@
           document.getElementById('liveGpName').textContent = gp.id.slice(0, 32);
           document.getElementById('liveR2').textContent = `${Math.round(r2Raw * 100)}%`;
           document.getElementById('liveL2').textContent = `${Math.round(l2Raw * 100)}%`;
-          document.getElementById('liveR3X').textContent = `${Math.round(r3x * 100)}%`;
+          document.getElementById('liveL3X').textContent = `${Math.round(l3x * 100)}%`;
           document.getElementById('liveBtns').textContent = pressedList.length ? pressedList.join(', ') : 'nenhum';
         } else if (state.gamepadConnected) {
           state.gamepadConnected = false;
@@ -1965,7 +1965,6 @@
         return;
       }
 
-      // R2 acelera para frente (D) e L2 acelera na ré (R) diretamente
       if (state.reverseInput > 0.03 && state.accelInput <= 0.03) {
         if (state.gearIndex !== 1) {
           state.prevGearBeforeRev = (state.gearIndex === 3) ? 3 : state.prevGearBeforeRev;

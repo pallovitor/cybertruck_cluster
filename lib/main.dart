@@ -277,7 +277,6 @@ class _ClusterWebHostState extends State<ClusterWebHost> {
       String firmwareUrl = _defaultFirmwareUrl;
       String versionLabel = '';
 
-      // 1. Consulta o version.json para pegar a URL e a versão mais recente
       try {
         final manifestUri = Uri.parse(
           '$_updateManifestUrl?t=${DateTime.now().millisecondsSinceEpoch}',
@@ -294,7 +293,6 @@ class _ClusterWebHostState extends State<ClusterWebHost> {
         }
       } catch (_) {}
 
-      // 2. Baixa o arquivo .bin da Release do GitHub
       _notifyJsEspOta(
         2,
         'Baixando firmware$versionLabel do GitHub...',
@@ -315,7 +313,6 @@ class _ClusterWebHostState extends State<ClusterWebHost> {
       }
 
       final bytes = fwRes.bodyBytes;
-      // 0xE9 é o byte mágico padrão de imagens de aplicativo ESP32/ESP32-C3
       if (bytes.length < 1024 || bytes[0] != 0xE9) {
         throw Exception('O arquivo baixado não é um firmware ESP32-C3 válido.');
       }
@@ -327,7 +324,6 @@ class _ClusterWebHostState extends State<ClusterWebHost> {
         false,
       );
 
-      // 3. Negocia MTU alto para acelerar a gravação via Bluetooth
       int negotiatedMtu = 23;
       try {
         negotiatedMtu = await _bleDevice!.requestMtu(512);
@@ -335,7 +331,6 @@ class _ClusterWebHostState extends State<ClusterWebHost> {
 
       final int chunkSize = max(20, min(480, negotiatedMtu - 5));
 
-      // 4. Envia comando BEGIN:<tamanho> ao ESP32-C3
       _otaCtrlCompleter = Completer<String>();
       await _otaCtrlChar!.write(
         utf8.encode('BEGIN:${bytes.length}'),
@@ -349,7 +344,6 @@ class _ClusterWebHostState extends State<ClusterWebHost> {
       }
       otaStartedOnEsp = true;
 
-      // 5. Envia os blocos binários confirmados
       int offset = 0;
       int lastPct = 5;
 
@@ -373,7 +367,6 @@ class _ClusterWebHostState extends State<ClusterWebHost> {
         }
       }
 
-      // 6. Finaliza e valida na flash do ESP32-C3
       _notifyJsEspOta(
         99,
         'Finalizando e validando memória flash...',
@@ -422,13 +415,13 @@ class _ClusterWebHostState extends State<ClusterWebHost> {
         );
       } else if (call.method == 'onGamepadMotion') {
         final args = Map<String, dynamic>.from(call.arguments);
-        final double rx = (args['rx'] ?? 0.0).toDouble();
+        final double lx = (args['lx'] ?? args['rx'] ?? 0.0).toDouble();
         final double l2 = (args['l2'] ?? 0.0).toDouble();
         final double r2 = (args['r2'] ?? 0.0).toDouble();
         final double hatY = (args['hatY'] ?? 0.0).toDouble();
         final String name = args['name'] ?? 'Controle PS4/PS5';
         _runJs(
-          'window.onNativeGamepadMotion && window.onNativeGamepadMotion($rx, $l2, $r2, $hatY, ${jsonEncode(name)});',
+          'window.onNativeGamepadMotion && window.onNativeGamepadMotion($lx, $l2, $r2, $hatY, ${jsonEncode(name)});',
         );
       }
     });

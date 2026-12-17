@@ -20,9 +20,12 @@ const float FATOR_DIVISOR = 2.0;
 const float VBAT_MIN = 3.30; // 0%
 const float VBAT_MAX = 4.20; // 100%
 
-// --- AUTO-RETORNO DA DIREÇÃO SEM MOLA ---
-// Tempo (em ms) do pulso inverso para alinhar as rodas ao soltar o analógico
-const unsigned long AUTOCENTER_MS = 110;
+// --- DIREÇÃO PROPORCIONAL SIMULADA (MOTOR DC SEM MOLA) ---
+const float DIR_TRAVEL_MS        = 65.0f; // Tempo (ms) do CENTRO (0%) até o BATENTE (100%)
+const uint8_t DIR_PWM            = 195;   // Potência PWM (160..255) - suaviza o giro sem mola
+const float DIR_START_ERRO       = 8.0f;  // Erro mínimo (%) para acordar o motor
+const float DIR_STOP_ERRO        = 2.0f;  // Erro mínimo (%) para parar no alvo
+const unsigned long DIR_BOOST_MS = 25;    // Micro-pulso no batente (100%) para realinhar
 
 // --- PARÂMETROS PWM E SEGURANÇA ---
 const int PWM_FREQ = 1000;
@@ -62,10 +65,12 @@ int cmdSteer    = 0;
 int cmdMode     = 1;
 int cmdFlags    = 32;
 
-// Variáveis do Auto-Center da direção
-int lastSteerDir = 0;             // -1 = esquerda, 0 = centro, 1 = direita
-int centerPulseDir = 0;           // direção do pulso de retorno
-unsigned long centerUntilMs = 0;  // timestamp até quando pulsar de volta
+// Estado da direção proporcional simulada
+float steerPosVirtual = 0.0f;
+int dirMovendo = 0;
+int lockBoostDir = 0;
+unsigned long lockBoostUntilMs = 0;
+unsigned long lastSteerUpdateMs = 0;
 
 float vBatFiltrada = 4.0;
 unsigned long lastCmdTime = 0;
@@ -96,10 +101,10 @@ void escreverPwm(int pin, int channel, uint8_t duty) {
 void pararMotores() {
   escreverPwm(PIN_TRACAO_A, 0, 0);
   escreverPwm(PIN_TRACAO_B, 1, 0);
-  digitalWrite(PIN_DIR_A, LOW);
-  digitalWrite(PIN_DIR_B, LOW);
-  lastSteerDir = 0;
-  centerPulseDir = 0;
+  escreverPwm(PIN_DIR_A, 2, 0);
+  escreverPwm(PIN_DIR_B, 3, 0);
+  dirMovendo = 0;
+  lockBoostDir = 0;
 }
 
 void notificarOtaStatus(const char* msg) {
@@ -226,6 +231,73 @@ void processarPacote(const char* pkt) {
   }
 }
 
+void atualizarDirecaoProporcional(unsigned long now) {
+  unsigned long dtRaw = (lastSteerUpdateMs == 0) ? 0 : (now - lastSteerUpdateMs);
+  lastSteerUpdateMs = now;
+  float dtMs = (dtRaw > 50) ? 50.0f : (float)dtRaw;
+
+  float alvo = 0.0f;
+  if (abs(cmdSteer) >= 8) {
+    alvo = (float)cmdSteer;
+    if (alvo >= 95.0f) alvo = 100.0f;
+    else if (alvo <= -95.0f) alvo = -100.0f;
+  }
+
+  float erro = alvo - steerPosVirtual;
+
+  if (dirMovendo == 0) {
+    if (erro >= DIR_START_ERRO) {
+      dirMovendo = 1;
+      lockBoostDir = 0;
+    } else if (erro <= -DIR_START_ERRO) {
+      dirMovendo = -1;
+      lockBoostDir = 0;
+    }
+  } else if (dirMovendo > 0) {
+    if (erro <= DIR_STOP_ERRO) {
+      if (alvo >= 95.0f) {
+        steerPosVirtual = 100.0f;
+        lockBoostDir = 1;
+        lockBoostUntilMs = now + DIR_BOOST_MS;
+      }
+      dirMovendo = 0;
+    }
+  } else {
+    if (erro >= -DIR_STOP_ERRO) {
+      if (alvo <= -95.0f) {
+        steerPosVirtual = -100.0f;
+        lockBoostDir = -1;
+        lockBoostUntilMs = now + DIR_BOOST_MS;
+      }
+      dirMovendo = 0;
+    }
+  }
+
+  float passo = (dtMs / DIR_TRAVEL_MS) * 100.0f;
+
+  if (dirMovendo > 0) {
+    steerPosVirtual = min(100.0f, steerPosVirtual + passo);
+    escreverPwm(PIN_DIR_A, 2, DIR_PWM);
+    escreverPwm(PIN_DIR_B, 3, 0);
+  } else if (dirMovendo < 0) {
+    steerPosVirtual = max(-100.0f, steerPosVirtual - passo);
+    escreverPwm(PIN_DIR_A, 2, 0);
+    escreverPwm(PIN_DIR_B, 3, DIR_PWM);
+  } else if (lockBoostDir != 0 && now < lockBoostUntilMs) {
+    if (lockBoostDir > 0) {
+      escreverPwm(PIN_DIR_A, 2, DIR_PWM);
+      escreverPwm(PIN_DIR_B, 3, 0);
+    } else {
+      escreverPwm(PIN_DIR_A, 2, 0);
+      escreverPwm(PIN_DIR_B, 3, DIR_PWM);
+    }
+  } else {
+    lockBoostDir = 0;
+    escreverPwm(PIN_DIR_A, 2, 0);
+    escreverPwm(PIN_DIR_B, 3, 0);
+  }
+}
+
 void atualizarAtuadores() {
   if (otaInProgress) {
     pararMotores();
@@ -252,44 +324,8 @@ void atualizarAtuadores() {
     }
   }
 
-  // 2. Direção (Motor B da L9110S com digitalWrite direto + Auto-Center sem mola)
-  int targetDir = 0;
-  if (cmdSteer >= 20) targetDir = 1;
-  else if (cmdSteer <= -20) targetDir = -1;
-
-  if (targetDir != 0) {
-    // Usuário esterçando: gira no sentido pedido e cancela qualquer retorno pendente
-    lastSteerDir = targetDir;
-    centerPulseDir = 0;
-    if (targetDir > 0) {
-      digitalWrite(PIN_DIR_A, HIGH);
-      digitalWrite(PIN_DIR_B, LOW);
-    } else {
-      digitalWrite(PIN_DIR_A, LOW);
-      digitalWrite(PIN_DIR_B, HIGH);
-    }
-  } else {
-    // Usuário soltou o analógico: se estava virado, dispara pulso inverso de retorno
-    if (lastSteerDir != 0) {
-      centerPulseDir = -lastSteerDir;
-      centerUntilMs = now + AUTOCENTER_MS;
-      lastSteerDir = 0;
-    }
-
-    if (centerPulseDir != 0 && now < centerUntilMs) {
-      if (centerPulseDir > 0) {
-        digitalWrite(PIN_DIR_A, HIGH);
-        digitalWrite(PIN_DIR_B, LOW);
-      } else {
-        digitalWrite(PIN_DIR_A, LOW);
-        digitalWrite(PIN_DIR_B, HIGH);
-      }
-    } else {
-      centerPulseDir = 0;
-      digitalWrite(PIN_DIR_A, LOW);
-      digitalWrite(PIN_DIR_B, LOW);
-    }
-  }
+  // 2. Direção proporcional simulada (Motor B da L9110S)
+  atualizarDirecaoProporcional(now);
 
   // 3. Farol Dianteiro
   if (cmdFlags & 8) {
@@ -369,11 +405,11 @@ void setup() {
 
   configurarPwmPino(PIN_TRACAO_A, 0);
   configurarPwmPino(PIN_TRACAO_B, 1);
+  configurarPwmPino(PIN_DIR_A, 2);
+  configurarPwmPino(PIN_DIR_B, 3);
   configurarPwmPino(PIN_FAROL, 4);
   configurarPwmPino(PIN_FREIO, 5);
 
-  pinMode(PIN_DIR_A, OUTPUT);
-  pinMode(PIN_DIR_B, OUTPUT);
   pinMode(PIN_SETA_ESQ, OUTPUT);
   pinMode(PIN_SETA_DIR, OUTPUT);
   pinMode(PIN_RE, OUTPUT);
@@ -428,7 +464,7 @@ void setup() {
   pAdv->addServiceUUID(OTA_SERVICE_UUID);
   pAdv->start();
 
-  Serial.println("Cybertruck NimBLE 1S + AutoCenter + OTA pronto!");
+  Serial.println("Cybertruck NimBLE 1S + Direcao Proporcional + OTA pronto!");
 }
 
 void loop() {
