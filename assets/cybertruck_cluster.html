@@ -1965,22 +1965,33 @@
         return;
       }
 
+      // Em P (0) ou N (2): carro fica parado mesmo apertando R2 ou L2
+      if (state.gearIndex === 0 || state.gearIndex === 2) {
+        state.throttleCmd = 0;
+        return;
+      }
+
+      // Controles na tela (1 pedal): respeita a marcha D ou R selecionada
+      if (state.showTouchControls) {
+        if (state.gearIndex === 3) {
+          state.throttleCmd = Math.round(state.accelInput * mode.limit);
+        } else if (state.gearIndex === 1) {
+          state.throttleCmd = -Math.round(state.accelInput * mode.limit);
+        } else {
+          state.throttleCmd = 0;
+        }
+        return;
+      }
+
+      // Em D (3) ou R (1): alterna automaticamente entre D (R2) e R (L2)
       if (state.reverseInput > 0.03 && state.accelInput <= 0.03) {
-        if (state.gearIndex !== 1) {
-          state.prevGearBeforeRev = (state.gearIndex === 3) ? 3 : state.prevGearBeforeRev;
-          state.gearIndex = 1;
-        }
+        state.gearIndex = 1; // R
         state.throttleCmd = -Math.round(state.reverseInput * mode.limit);
-      } else if (state.accelInput > 0.03) {
-        if (state.gearIndex === 1 || state.gearIndex === 0 || state.gearIndex === 2) {
-          state.gearIndex = 3;
-        }
+      } else if (state.accelInput > 0.03 && state.reverseInput <= 0.03) {
+        state.gearIndex = 3; // D
         state.throttleCmd = Math.round(state.accelInput * mode.limit);
       } else {
-        state.throttleCmd = 0;
-        if (state.gearIndex === 1) {
-          state.gearIndex = 3;
-        }
+        state.throttleCmd = 0; // Mantém a marcha atual sem voltar sozinho para D
       }
     }
 
