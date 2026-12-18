@@ -1,31 +1,32 @@
 #include <NimBLEDevice.h>
+#include <ESP32Servo.h>
+#include <Preferences.h>
 #include <Update.h>
 
 // --- PINAGEM ESP32-C3 SUPER MINI ---
-const int PIN_BAT_ADC  = 0;  // Divisor de tensão (47k ou 100k ao OUT+ e igual ao GND)
+const int PIN_BAT_ADC     = 0;  // Divisor de tensão (100k + 100k ou 47k + 47k)
 
-const int PIN_TRACAO_A = 1;  // L9110S A-1A (Motor Tração)
-const int PIN_TRACAO_B = 2;  // L9110S A-1B (Motor Tração)
-const int PIN_DIR_A    = 3;  // L9110S B-1A (Motor Direção)
-const int PIN_DIR_B    = 4;  // L9110S B-1B (Motor Direção)
+const int PIN_TRACAO_A    = 1;  // L9110S A-1A (Motor Tração)
+const int PIN_TRACAO_B    = 2;  // L9110S A-1B (Motor Tração)
+const int PIN_SERVO       = 3;  // Sinal do Servomotor de Direção
 
-const int PIN_FAROL    = 5;  // LED Farol (PWM: 0 = Off, 85 = Baixo, 255 = Alto)
-const int PIN_SETA_ESQ = 6;  // LEDs Seta Esquerda (pisca também no alerta)
-const int PIN_SETA_DIR = 7;  // LEDs Seta Direita (pisca também no alerta)
-const int PIN_RE       = 8;  // LEDs Luz de Ré (Branco)
-const int PIN_FREIO    = 10; // LEDs Luz de Freio / Lanterna (Vermelho - PWM)
+const int PIN_FAROL_BAIXO = 5;  // Farol Baixo (100% digital)
+const int PIN_SETA_ESQ    = 6;  // LEDs Seta Esquerda (pisca também no alerta)
+const int PIN_SETA_DIR    = 7;  // LEDs Seta Direita (pisca também no alerta)
+const int PIN_RE          = 8;  // LEDs Luz de Ré (Branco)
+const int PIN_FREIO       = 10; // LEDs Luz de Freio / Lanterna (Vermelho - PWM)
+const int PIN_FAROL_ALTO  = 20; // Farol Alto via transistor BC337 (ajuste se usou outro pino)
 
 // --- CALIBRAÇÃO BATERIA 1S (Resistores iguais = fator 2.0) ---
 const float FATOR_DIVISOR = 2.0;
 const float VBAT_MIN = 3.30; // 0%
 const float VBAT_MAX = 4.20; // 100%
 
-// --- DIREÇÃO PROPORCIONAL SIMULADA (MOTOR DC SEM MOLA) ---
-const float DIR_TRAVEL_MS        = 65.0f; // Tempo (ms) do CENTRO (0%) até o BATENTE (100%)
-const uint8_t DIR_PWM            = 195;   // Potência PWM (160..255) - suaviza o giro sem mola
-const float DIR_START_ERRO       = 8.0f;  // Erro mínimo (%) para acordar o motor
-const float DIR_STOP_ERRO        = 2.0f;  // Erro mínimo (%) para parar no alvo
-const unsigned long DIR_BOOST_MS = 25;    // Micro-pulso no batente (100%) para realinhar
+// --- CALIBRAÇÃO DINÂMICA DO SERVO (AJUSTÁVEL PELO APP E SALVA NA FLASH) ---
+int servoCentro    = 90;   // 50..130
+int servoCursoEsq  = 35;   // 10..65 graus a partir do centro
+int servoCursoDir  = 35;   // 10..65 graus a partir do centro
+bool servoInverter = true; // Padrão true (invertido)
 
 // --- PARÂMETROS PWM E SEGURANÇA ---
 const int PWM_FREQ = 1000;
@@ -42,6 +43,10 @@ const unsigned long BLINK_MS    = 400;
 #define OTA_SERVICE_UUID   "FB1E4001-54AE-4A28-9F74-DFCCB248601D"
 #define OTA_CTRL_CHAR_UUID "FB1E4002-54AE-4A28-9F74-DFCCB248601D"
 #define OTA_DATA_CHAR_UUID "FB1E4003-54AE-4A28-9F74-DFCCB248601D"
+
+Servo servoDirecao;
+Preferences prefs;
+int ultimoAnguloServo = -1;
 
 NimBLEServer* pServer = nullptr;
 NimBLECharacteristic* pTxChar = nullptr;
@@ -65,13 +70,6 @@ int cmdSteer    = 0;
 int cmdMode     = 1;
 int cmdFlags    = 32;
 
-// Estado da direção proporcional simulada
-float steerPosVirtual = 0.0f;
-int dirMovendo = 0;
-int lockBoostDir = 0;
-unsigned long lockBoostUntilMs = 0;
-unsigned long lastSteerUpdateMs = 0;
-
 float vBatFiltrada = 4.0;
 unsigned long lastCmdTime = 0;
 unsigned long lastBlinkTime = 0;
@@ -80,6 +78,26 @@ bool blinkState = false;
 
 char rxBuf[48];
 volatile bool hasNewPacket = false;
+
+void carregarConfigServo() {
+  prefs.begin("cybertruck", true);
+  servoCentro   = constrain(prefs.getInt("centro", 90), 50, 130);
+  servoCursoEsq = constrain(prefs.getInt("esq", 35), 10, 65);
+  servoCursoDir = constrain(prefs.getInt("dir", 35), 10, 65);
+  servoInverter = prefs.getBool("inv", true);
+  prefs.end();
+}
+
+void salvarConfigServo() {
+  prefs.begin("cybertruck", false);
+  prefs.putInt("centro", servoCentro);
+  prefs.putInt("esq", servoCursoEsq);
+  prefs.putInt("dir", servoCursoDir);
+  prefs.putBool("inv", servoInverter);
+  prefs.end();
+  Serial.printf("Servo salvo na flash: C=%d E=%d D=%d Inv=%d\n",
+                servoCentro, servoCursoEsq, servoCursoDir, servoInverter ? 1 : 0);
+}
 
 void configurarPwmPino(int pin, int channel) {
 #if ESP_ARDUINO_VERSION_MAJOR >= 3
@@ -98,13 +116,17 @@ void escreverPwm(int pin, int channel, uint8_t duty) {
 #endif
 }
 
+void centralizarServo() {
+  if (servoDirecao.attached() && ultimoAnguloServo != servoCentro) {
+    servoDirecao.write(servoCentro);
+    ultimoAnguloServo = servoCentro;
+  }
+}
+
 void pararMotores() {
-  escreverPwm(PIN_TRACAO_A, 0, 0);
-  escreverPwm(PIN_TRACAO_B, 1, 0);
-  escreverPwm(PIN_DIR_A, 2, 0);
-  escreverPwm(PIN_DIR_B, 3, 0);
-  dirMovendo = 0;
-  lockBoostDir = 0;
+  escreverPwm(PIN_TRACAO_A, 2, 0);
+  escreverPwm(PIN_TRACAO_B, 3, 0);
+  centralizarServo();
 }
 
 void notificarOtaStatus(const char* msg) {
@@ -220,6 +242,29 @@ class OtaDataCallbacks : public NimBLECharacteristicCallbacks {
   }
 };
 
+void atualizarDirecaoServo() {
+  int steer = cmdSteer;
+  if (abs(steer) < 6) steer = 0; // Zona morta no centro
+
+  int dirSign = servoInverter ? -1 : 1;
+  int targetEsq = constrain(servoCentro - (dirSign * servoCursoEsq), 10, 170);
+  int targetDir = constrain(servoCentro + (dirSign * servoCursoDir), 10, 170);
+
+  int angulo = servoCentro;
+  if (steer < 0) {
+    angulo = map(steer, -100, 0, targetEsq, servoCentro);
+  } else if (steer > 0) {
+    angulo = map(steer, 0, 100, servoCentro, targetDir);
+  }
+
+  angulo = constrain(angulo, 10, 170);
+
+  if (angulo != ultimoAnguloServo) {
+    servoDirecao.write(angulo);
+    ultimoAnguloServo = angulo;
+  }
+}
+
 void processarPacote(const char* pkt) {
   int t = 0, s = 0, m = 1, f = 0;
   if (sscanf(pkt, "C:%d,%d,%d,%d", &t, &s, &m, &f) == 4) {
@@ -228,73 +273,22 @@ void processarPacote(const char* pkt) {
     cmdMode     = constrain(m, 0, 2);
     cmdFlags    = f;
     lastCmdTime = millis();
-  }
-}
-
-void atualizarDirecaoProporcional(unsigned long now) {
-  unsigned long dtRaw = (lastSteerUpdateMs == 0) ? 0 : (now - lastSteerUpdateMs);
-  lastSteerUpdateMs = now;
-  float dtMs = (dtRaw > 50) ? 50.0f : (float)dtRaw;
-
-  float alvo = 0.0f;
-  if (abs(cmdSteer) >= 8) {
-    alvo = (float)cmdSteer;
-    if (alvo >= 95.0f) alvo = 100.0f;
-    else if (alvo <= -95.0f) alvo = -100.0f;
+    return;
   }
 
-  float erro = alvo - steerPosVirtual;
-
-  if (dirMovendo == 0) {
-    if (erro >= DIR_START_ERRO) {
-      dirMovendo = 1;
-      lockBoostDir = 0;
-    } else if (erro <= -DIR_START_ERRO) {
-      dirMovendo = -1;
-      lockBoostDir = 0;
+  // Pacote de calibração do servo vindo do app: T:centro,cursoEsq,cursoDir,inv,save
+  int c = 90, e = 35, d = 35, inv = 1, save = 0;
+  if (sscanf(pkt, "T:%d,%d,%d,%d,%d", &c, &e, &d, &inv, &save) == 5) {
+    servoCentro   = constrain(c, 50, 130);
+    servoCursoEsq = constrain(e, 10, 65);
+    servoCursoDir = constrain(d, 10, 65);
+    servoInverter = (inv != 0);
+    if (save == 1) {
+      salvarConfigServo();
     }
-  } else if (dirMovendo > 0) {
-    if (erro <= DIR_STOP_ERRO) {
-      if (alvo >= 95.0f) {
-        steerPosVirtual = 100.0f;
-        lockBoostDir = 1;
-        lockBoostUntilMs = now + DIR_BOOST_MS;
-      }
-      dirMovendo = 0;
-    }
-  } else {
-    if (erro >= -DIR_STOP_ERRO) {
-      if (alvo <= -95.0f) {
-        steerPosVirtual = -100.0f;
-        lockBoostDir = -1;
-        lockBoostUntilMs = now + DIR_BOOST_MS;
-      }
-      dirMovendo = 0;
-    }
-  }
-
-  float passo = (dtMs / DIR_TRAVEL_MS) * 100.0f;
-
-  if (dirMovendo > 0) {
-    steerPosVirtual = min(100.0f, steerPosVirtual + passo);
-    escreverPwm(PIN_DIR_A, 2, DIR_PWM);
-    escreverPwm(PIN_DIR_B, 3, 0);
-  } else if (dirMovendo < 0) {
-    steerPosVirtual = max(-100.0f, steerPosVirtual - passo);
-    escreverPwm(PIN_DIR_A, 2, 0);
-    escreverPwm(PIN_DIR_B, 3, DIR_PWM);
-  } else if (lockBoostDir != 0 && now < lockBoostUntilMs) {
-    if (lockBoostDir > 0) {
-      escreverPwm(PIN_DIR_A, 2, DIR_PWM);
-      escreverPwm(PIN_DIR_B, 3, 0);
-    } else {
-      escreverPwm(PIN_DIR_A, 2, 0);
-      escreverPwm(PIN_DIR_B, 3, DIR_PWM);
-    }
-  } else {
-    lockBoostDir = 0;
-    escreverPwm(PIN_DIR_A, 2, 0);
-    escreverPwm(PIN_DIR_B, 3, 0);
+    ultimoAnguloServo = -1; // Força aplicar o novo ângulo imediatamente
+    lastCmdTime = millis();
+    atualizarDirecaoServo();
   }
 }
 
@@ -307,34 +301,31 @@ void atualizarAtuadores() {
   unsigned long now = millis();
   bool handbrakeOn = (cmdFlags & 32) != 0;
   bool reverseGear = (cmdFlags & 64) != 0;
-  bool headlightOn = (cmdFlags & 4) != 0 || (cmdFlags & 8) != 0;
+  bool farolAlto   = (cmdFlags & 8) != 0;
+  bool farolBaixo  = (cmdFlags & 4) != 0 || farolAlto;
+  bool headlightOn = farolBaixo || farolAlto;
 
   // 1. Tração (Motor A da L9110S)
   if (handbrakeOn || abs(cmdThrottle) < 5) {
-    escreverPwm(PIN_TRACAO_A, 0, 0);
-    escreverPwm(PIN_TRACAO_B, 1, 0);
+    escreverPwm(PIN_TRACAO_A, 2, 0);
+    escreverPwm(PIN_TRACAO_B, 3, 0);
   } else {
     uint8_t duty = map(abs(cmdThrottle), 5, 100, 110, 255);
     if (cmdThrottle > 0) {
-      escreverPwm(PIN_TRACAO_A, 0, duty);
-      escreverPwm(PIN_TRACAO_B, 1, 0);
+      escreverPwm(PIN_TRACAO_A, 2, duty);
+      escreverPwm(PIN_TRACAO_B, 3, 0);
     } else {
-      escreverPwm(PIN_TRACAO_A, 0, 0);
-      escreverPwm(PIN_TRACAO_B, 1, duty);
+      escreverPwm(PIN_TRACAO_A, 2, 0);
+      escreverPwm(PIN_TRACAO_B, 3, duty);
     }
   }
 
-  // 2. Direção proporcional simulada (Motor B da L9110S)
-  atualizarDirecaoProporcional(now);
+  // 2. Direção Proporcional Real (Servomotor no GPIO 3)
+  atualizarDirecaoServo();
 
-  // 3. Farol Dianteiro
-  if (cmdFlags & 8) {
-    escreverPwm(PIN_FAROL, 4, 255);
-  } else if (cmdFlags & 4) {
-    escreverPwm(PIN_FAROL, 4, 85);
-  } else {
-    escreverPwm(PIN_FAROL, 4, 0);
-  }
+  // 3. Farol Baixo (GPIO 5) e Farol Alto (GPIO 20) em 100%
+  digitalWrite(PIN_FAROL_BAIXO, farolBaixo ? HIGH : LOW);
+  digitalWrite(PIN_FAROL_ALTO,  farolAlto  ? HIGH : LOW);
 
   // 4. Setas e Pisca-Alerta
   bool leftReq  = (cmdFlags & 1) || (cmdFlags & 16);
@@ -359,11 +350,11 @@ void atualizarAtuadores() {
   // 6. Luz de Freio e Lanterna
   bool braking = handbrakeOn || (abs(cmdThrottle) < 5);
   if (braking) {
-    escreverPwm(PIN_FREIO, 5, 255);
+    escreverPwm(PIN_FREIO, 4, 255);
   } else if (headlightOn) {
-    escreverPwm(PIN_FREIO, 5, 45);
+    escreverPwm(PIN_FREIO, 4, 45);
   } else {
-    escreverPwm(PIN_FREIO, 5, 0);
+    escreverPwm(PIN_FREIO, 4, 0);
   }
 }
 
@@ -403,20 +394,30 @@ void setup() {
   Serial.begin(115200);
   analogReadResolution(12);
 
-  configurarPwmPino(PIN_TRACAO_A, 0);
-  configurarPwmPino(PIN_TRACAO_B, 1);
-  configurarPwmPino(PIN_DIR_A, 2);
-  configurarPwmPino(PIN_DIR_B, 3);
-  configurarPwmPino(PIN_FAROL, 4);
-  configurarPwmPino(PIN_FREIO, 5);
+  carregarConfigServo();
 
+  // Reserva o Timer 0 para 50 Hz do Servo antes dos canais de 1 kHz
+  ESP32PWM::allocateTimer(0);
+  servoDirecao.setPeriodHertz(50);
+  servoDirecao.attach(PIN_SERVO, 500, 2400);
+  servoDirecao.write(servoCentro);
+  ultimoAnguloServo = servoCentro;
+
+  // Canais 2, 3 e 4 para tração e luz de freio em 1 kHz
+  configurarPwmPino(PIN_TRACAO_A, 2);
+  configurarPwmPino(PIN_TRACAO_B, 3);
+  configurarPwmPino(PIN_FREIO, 4);
+
+  pinMode(PIN_FAROL_BAIXO, OUTPUT);
+  pinMode(PIN_FAROL_ALTO, OUTPUT);
   pinMode(PIN_SETA_ESQ, OUTPUT);
   pinMode(PIN_SETA_DIR, OUTPUT);
   pinMode(PIN_RE, OUTPUT);
 
   pararMotores();
-  escreverPwm(PIN_FAROL, 4, 0);
-  escreverPwm(PIN_FREIO, 5, 255);
+  digitalWrite(PIN_FAROL_BAIXO, LOW);
+  digitalWrite(PIN_FAROL_ALTO, LOW);
+  escreverPwm(PIN_FREIO, 4, 255);
   digitalWrite(PIN_SETA_ESQ, LOW);
   digitalWrite(PIN_SETA_DIR, LOW);
   digitalWrite(PIN_RE, LOW);
@@ -464,7 +465,7 @@ void setup() {
   pAdv->addServiceUUID(OTA_SERVICE_UUID);
   pAdv->start();
 
-  Serial.println("Cybertruck NimBLE 1S + Direcao Proporcional + OTA pronto!");
+  Serial.println("Cybertruck NimBLE 1S + Servo Calibravel (NVS) + OTA pronto!");
 }
 
 void loop() {

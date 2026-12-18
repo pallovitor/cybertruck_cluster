@@ -173,6 +173,12 @@
       background: rgba(255, 42, 60, 0.18);
       box-shadow: 0 0 12px rgba(255, 42, 60, 0.35);
     }
+    .tool-btn.active-amber {
+      border-color: #ffaa00;
+      color: #ffaa00;
+      background: rgba(255, 170, 0, 0.18);
+      box-shadow: 0 0 12px rgba(255, 170, 0, 0.35);
+    }
 
     input[type="range"].steer-slider {
       -webkit-appearance: none;
@@ -407,6 +413,9 @@
       <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2 text-xs">
         <button id="btnBle" onclick="handleConnectBleClick()" class="tool-btn px-3.5 py-1.5 rounded-xl font-bold text-cyan-300 border-cyan-400/50">
           Conectar BLE
+        </button>
+        <button onclick="openServoModal()" class="tool-btn px-3.5 py-1.5 rounded-xl font-bold text-pink-300 border-pink-500/50">
+          Ajustar Direção
         </button>
         <button onclick="triggerEspBleOta()" class="tool-btn px-3.5 py-1.5 rounded-xl font-bold text-amber-300 border-amber-400/50">
           Firmware ESP (BLE)
@@ -715,6 +724,86 @@
     </section>
   </main>
 
+  <!-- MODAL: REGULADOR DE DIREÇÃO (SERVO AO VIVO) -->
+  <div id="servoModal" class="hidden fixed inset-0 z-[75] bg-black/82 backdrop-blur-sm flex items-center justify-center p-2.5">
+    <div class="bg-slate-950 border border-pink-500/50 rounded-2xl max-w-xl w-full p-3.5 shadow-[0_0_35px_rgba(255,30,122,0.22)] max-h-[94vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-2 mb-2.5">
+        <div>
+          <h2 class="font-digital text-sm sm:text-base font-bold text-pink-300">Regulador de Direção (Servo)</h2>
+          <div class="text-[10px] text-slate-400">Ajuste ao vivo e salve na memória do ESP32-C3</div>
+        </div>
+        <button onclick="closeServoModal()" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs">Fechar</button>
+      </div>
+
+      <!-- Barra de teste rápido + Inverter -->
+      <div class="flex flex-wrap items-center justify-between gap-1.5 mb-2.5">
+        <div class="flex items-center gap-1.5">
+          <button id="svTestLeftBtn" onclick="setServoTestMode(-100)" class="tool-btn px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-cyan-300">◀ Esq</button>
+          <button id="svTestCenterBtn" onclick="setServoTestMode(0)" class="tool-btn px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-emerald-300">● Centro</button>
+          <button id="svTestRightBtn" onclick="setServoTestMode(100)" class="tool-btn px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-cyan-300">Dir ▶</button>
+          <button id="svTestFreeBtn" onclick="setServoTestMode(null)" class="tool-btn px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-slate-300">Livre</button>
+        </div>
+
+        <button id="svInvBtn" onclick="toggleServoInvert()" class="tool-btn px-3 py-1.5 rounded-lg text-[11px] font-bold">
+          Inverter: SIM
+        </button>
+      </div>
+
+      <!-- Sliders de calibração -->
+      <div class="space-y-2.5 text-xs mb-3">
+        <!-- Centro / Trim -->
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-2.5">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="font-bold text-slate-200">Centro (Trim / Alinhamento)</span>
+            <span id="svCentroVal" class="font-digital font-black text-emerald-400">90°</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="stepServoCfg('centro', -1)" class="tool-btn w-8 h-7 rounded-lg font-bold text-white">-</button>
+            <input id="svCentroSlider" type="range" min="50" max="130" value="90" oninput="onServoSliderInput('centro', this.value)" class="steer-slider flex-1">
+            <button onclick="stepServoCfg('centro', 1)" class="tool-btn w-8 h-7 rounded-lg font-bold text-white">+</button>
+          </div>
+        </div>
+
+        <!-- Limites Esquerda e Direita -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-2.5">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="font-bold text-slate-200">Limite Esquerda</span>
+              <span id="svEsqVal" class="font-digital font-black text-cyan-300">35°</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button onclick="stepServoCfg('esq', -1)" class="tool-btn w-7 h-7 rounded-lg font-bold text-white">-</button>
+              <input id="svEsqSlider" type="range" min="10" max="65" value="35" oninput="onServoSliderInput('esq', this.value)" class="steer-slider flex-1">
+              <button onclick="stepServoCfg('esq', 1)" class="tool-btn w-7 h-7 rounded-lg font-bold text-white">+</button>
+            </div>
+          </div>
+
+          <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-2.5">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="font-bold text-slate-200">Limite Direita</span>
+              <span id="svDirVal" class="font-digital font-black text-cyan-300">35°</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button onclick="stepServoCfg('dir', -1)" class="tool-btn w-7 h-7 rounded-lg font-bold text-white">-</button>
+              <input id="svDirSlider" type="range" min="10" max="65" value="35" oninput="onServoSliderInput('dir', this.value)" class="steer-slider flex-1">
+              <button onclick="stepServoCfg('dir', 1)" class="tool-btn w-7 h-7 rounded-lg font-bold text-white">+</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Ações -->
+      <div class="flex items-center justify-between gap-2">
+        <button onclick="resetServoCfg()" class="tool-btn px-3.5 py-2 rounded-xl text-xs font-bold text-slate-300">
+          Restaurar Padrão
+        </button>
+        <button onclick="saveServoCfgToEsp()" class="font-digital px-5 py-2 rounded-xl bg-emerald-500/25 hover:bg-emerald-500/35 border-2 border-emerald-400 text-emerald-100 text-xs font-black tracking-wider shadow-[0_0_16px_rgba(0,255,136,0.3)]">
+          SALVAR NO ESP
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL: CLIMA DETALHADO -->
   <div id="weatherModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3">
     <div class="bg-slate-950 border border-cyan-500/50 rounded-2xl max-w-xl w-full p-4 shadow-2xl max-h-[90vh] overflow-y-auto">
@@ -836,6 +925,29 @@
       110: 'PS'
     };
 
+    const SERVO_STORAGE_KEY = 'cybertruck_servo_cfg_v1';
+    const servoCfg = { centro: 90, esq: 35, dir: 35, inv: true };
+    const pendingBleQueue = [];
+    let pendingServoPreview = null;
+
+    function loadServoCfgLocal() {
+      try {
+        const raw = localStorage.getItem(SERVO_STORAGE_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (typeof parsed.centro === 'number') servoCfg.centro = Math.max(50, Math.min(130, Math.round(parsed.centro)));
+        if (typeof parsed.esq === 'number') servoCfg.esq = Math.max(10, Math.min(65, Math.round(parsed.esq)));
+        if (typeof parsed.dir === 'number') servoCfg.dir = Math.max(10, Math.min(65, Math.round(parsed.dir)));
+        if (typeof parsed.inv === 'boolean') servoCfg.inv = parsed.inv;
+      } catch (_) {}
+    }
+
+    function saveServoCfgLocal() {
+      try {
+        localStorage.setItem(SERVO_STORAGE_KEY, JSON.stringify(servoCfg));
+      } catch (_) {}
+    }
+
     function isFlutterNative() {
       return !!(window.FlutterBridge && typeof window.FlutterBridge.postMessage === 'function');
     }
@@ -846,6 +958,104 @@
         return true;
       }
       return false;
+    }
+
+    /* =========================================================================
+       MODAL REGULADOR DE DIREÇÃO (SERVO AO VIVO)
+       ========================================================================= */
+    function updateServoModalUI() {
+      document.getElementById('svCentroSlider').value = servoCfg.centro;
+      document.getElementById('svCentroVal').textContent = `${servoCfg.centro}°`;
+      document.getElementById('svEsqSlider').value = servoCfg.esq;
+      document.getElementById('svEsqVal').textContent = `${servoCfg.esq}°`;
+      document.getElementById('svDirSlider').value = servoCfg.dir;
+      document.getElementById('svDirVal').textContent = `${servoCfg.dir}°`;
+
+      const invBtn = document.getElementById('svInvBtn');
+      invBtn.textContent = servoCfg.inv ? 'Inverter: SIM' : 'Inverter: NÃO';
+      invBtn.classList.toggle('active-amber', servoCfg.inv);
+
+      document.getElementById('svTestLeftBtn').classList.toggle('active-cyan', state.servoTestSteer === -100);
+      document.getElementById('svTestCenterBtn').classList.toggle('active-green', state.servoTestSteer === 0);
+      document.getElementById('svTestRightBtn').classList.toggle('active-cyan', state.servoTestSteer === 100);
+      document.getElementById('svTestFreeBtn').classList.toggle('active-cyan', state.servoTestSteer === null);
+    }
+
+    function queueServoCmd(saveFlag) {
+      const cmd = `T:${servoCfg.centro},${servoCfg.esq},${servoCfg.dir},${servoCfg.inv ? 1 : 0},${saveFlag ? 1 : 0}\n`;
+      if (saveFlag) {
+        pendingServoPreview = null;
+        pendingBleQueue.push(cmd);
+      } else {
+        pendingServoPreview = cmd;
+      }
+    }
+
+    function openServoModal() {
+      closeDrawer();
+      state.servoTestSteer = 0;
+      updateServoModalUI();
+      document.getElementById('servoModal').classList.remove('hidden');
+      queueServoCmd(false);
+    }
+
+    function closeServoModal() {
+      state.servoTestSteer = null;
+      document.getElementById('servoModal').classList.add('hidden');
+    }
+
+    function setServoTestMode(val) {
+      state.servoTestSteer = val;
+      updateServoModalUI();
+    }
+
+    function onServoSliderInput(key, rawVal) {
+      const v = parseInt(rawVal, 10);
+      if (isNaN(v)) return;
+      if (key === 'centro') {
+        servoCfg.centro = Math.max(50, Math.min(130, v));
+        state.servoTestSteer = 0;
+      } else if (key === 'esq') {
+        servoCfg.esq = Math.max(10, Math.min(65, v));
+        state.servoTestSteer = -100;
+      } else if (key === 'dir') {
+        servoCfg.dir = Math.max(10, Math.min(65, v));
+        state.servoTestSteer = 100;
+      }
+      updateServoModalUI();
+      queueServoCmd(false);
+    }
+
+    function stepServoCfg(key, delta) {
+      const next = (servoCfg[key] || 0) + delta;
+      onServoSliderInput(key, next);
+    }
+
+    function toggleServoInvert() {
+      servoCfg.inv = !servoCfg.inv;
+      updateServoModalUI();
+      queueServoCmd(false);
+    }
+
+    function resetServoCfg() {
+      servoCfg.centro = 90;
+      servoCfg.esq = 35;
+      servoCfg.dir = 35;
+      servoCfg.inv = true;
+      state.servoTestSteer = 0;
+      updateServoModalUI();
+      queueServoCmd(false);
+      showToast('Padrão restaurado (toque em SALVAR NO ESP para gravar)');
+    }
+
+    function saveServoCfgToEsp() {
+      saveServoCfgLocal();
+      if (!state.bleConnected) {
+        showToast('Salvo no app. Conecte ao Carrinho-BLE para gravar no ESP!', true);
+        return;
+      }
+      queueServoCmd(true);
+      showToast('Calibração gravada na memória do ESP32-C3!');
     }
 
     /* =========================================================================
@@ -944,6 +1154,7 @@
       accelInput: 0,
       reverseInput: 0,
       steerInput: 0,
+      servoTestSteer: null,
 
       gearIndex: 0,
       prevGearBeforeRev: 3,
@@ -1257,6 +1468,7 @@
     function shutdownIgnition() {
       if (state.stage !== 'running' && state.stage !== 'booting') return;
       closeDrawer();
+      closeServoModal();
       state.throttleCmd = 0;
       state.speedKmh = 0;
       state.rpm = 0;
@@ -1709,7 +1921,13 @@
       if (!state.bleConnected) return;
 
       let payload = 'C:0,0,0,32\n';
-      if (state.stage === 'running') {
+
+      if (pendingBleQueue.length > 0) {
+        payload = pendingBleQueue.shift();
+      } else if (pendingServoPreview) {
+        payload = pendingServoPreview;
+        pendingServoPreview = null;
+      } else if (state.stage === 'running') {
         const mode = DRIVE_MODES[state.modeCycleIdx];
         const hl = getHeadlightMode();
         const gear = GEARS[state.gearIndex];
@@ -1951,6 +2169,11 @@
         if (touchInput.steer !== 0) steer = touchInput.steer;
       }
 
+      // Sobreposição do modo de teste ao vivo do Regulador de Direção
+      if (state.servoTestSteer !== null) {
+        steer = state.servoTestSteer;
+      }
+
       state.accelInput = accel;
       state.reverseInput = rev;
       state.steerInput = Math.max(-100, Math.min(100, steer));
@@ -1991,7 +2214,7 @@
         state.gearIndex = 3; // D
         state.throttleCmd = Math.round(state.accelInput * mode.limit);
       } else {
-        state.throttleCmd = 0; // Mantém a marcha atual sem voltar sozinho para D
+        state.throttleCmd = 0;
       }
     }
 
@@ -2219,6 +2442,7 @@
       }
     }, 400);
 
+    loadServoCfgLocal();
     document.getElementById('btnSoundToggle').classList.add('active-cyan');
     buildGaugeTicks();
     updateClock();
